@@ -152,6 +152,7 @@ window.HybridPlayer = (function () {
 
       try {
         window.FB.XFBML.parse(this.hostEl, () => {
+          this.ensureIframeFullscreenAttrs();
           this.showLoading(false);
         });
       } catch (e) {
@@ -161,11 +162,23 @@ window.HybridPlayer = (function () {
       }
     }
 
+    ensureIframeFullscreenAttrs() {
+      const iframe = this.hostEl ? this.hostEl.querySelector('iframe') : null;
+      if (!iframe) return;
+      iframe.setAttribute('allowfullscreen', 'true');
+      iframe.setAttribute('webkitallowfullscreen', 'true');
+      iframe.setAttribute('mozallowfullscreen', 'true');
+      iframe.setAttribute(
+        'allow',
+        'autoplay; fullscreen; clipboard-write; encrypted-media; picture-in-picture; web-share'
+      );
+    }
+
     renderIframeFallback(videoUrl) {
       const encoded = encodeURIComponent(videoUrl);
       const measuredWidth = Math.max(320, Math.floor(this.hostEl.clientWidth || 720));
       const src = `https://www.facebook.com/plugins/video.php?href=${encoded}&show_text=false&width=${measuredWidth}`;
-      this.hostEl.innerHTML = `<iframe src="${src}" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen="true" scrolling="no"></iframe>`;
+      this.hostEl.innerHTML = `<iframe src="${src}" allow="autoplay; fullscreen; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen="true" webkitallowfullscreen="true" mozallowfullscreen="true" scrolling="no"></iframe>`;
     }
 
     switchToIframeFallback() {

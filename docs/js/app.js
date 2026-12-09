@@ -1145,6 +1145,66 @@
       }
     });
 
+    // Cross-platform Fullscreen (Native Fullscreen API + Landscape Lock + iOS Overlay Fallback)
+    const enterStageFullscreen = async () => {
+      const stage = $('playerStage');
+      const exitBtn = $('btnExitFullscreen');
+      stage.classList.add('is-fullscreen');
+      exitBtn.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+
+      const req =
+        stage.requestFullscreen ||
+        stage.webkitRequestFullscreen ||
+        stage.msRequestFullscreen;
+      if (req) {
+        try {
+          await req.call(stage);
+          if (screen.orientation && screen.orientation.lock) {
+            screen.orientation.lock('landscape').catch(() => {});
+          }
+        } catch (e) {
+          // iOS Safari/PWA falls back gracefully to CSS fixed overlay (.is-fullscreen)
+        }
+      }
+    };
+
+    const exitStageFullscreen = () => {
+      const stage = $('playerStage');
+      const exitBtn = $('btnExitFullscreen');
+      stage.classList.remove('is-fullscreen');
+      exitBtn.classList.add('hidden');
+      document.body.style.overflow = '';
+
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exitFn) exitFn.call(document).catch(() => {});
+      }
+      if (screen.orientation && screen.orientation.unlock) {
+        try {
+          screen.orientation.unlock();
+        } catch (e) {
+          // Ignore unlock errors
+        }
+      }
+    };
+
+    $('btnMobileFullscreen').addEventListener('click', () => {
+      if ($('playerStage').classList.contains('is-fullscreen')) {
+        exitStageFullscreen();
+      } else {
+        enterStageFullscreen();
+      }
+    });
+
+    $('btnExitFullscreen').addEventListener('click', exitStageFullscreen);
+
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && $('playerStage').classList.contains('is-fullscreen')) {
+        exitStageFullscreen();
+      }
+    });
+
     // Episode Navigation & Actions
     $('btnPrevEp').addEventListener('click', () => {
       const eps = getEpisodesForMovie(state.activeMovieId);
@@ -1375,6 +1435,11 @@
       } else if (e.key === 'c' || e.key === 'C') {
         e.preventDefault();
         $('btnCinemaMode').click();
+      } else if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        $('btnMobileFullscreen').click();
+      } else if (e.key === 'Escape' && $('playerStage').classList.contains('is-fullscreen')) {
+        $('btnExitFullscreen').click();
       } else if (e.key === 'p' || e.key === 'P') {
         e.preventDefault();
         $('btnPrevEp').click();
