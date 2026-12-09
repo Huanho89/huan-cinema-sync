@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0B0C0E">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Huan Cinema Sync</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <div id="fb-root"></div>
+
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button type="button" class="brand" id="btnGoHome" aria-label="Về trang chủ">
+        <span class="brand-mark">▶</span>
+        <span class="brand-text">
+          <strong>Huan Cinema</strong>
+          <small>FB Sync</small>
+        </span>
+      </button>
+
+      <div class="search-wrap" id="searchWrap">
+        <input type="search" id="searchInput" placeholder="Tìm phim, thể loại..." autocomplete="off">
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn-icon" id="btnSync" title="Đồng bộ ngay với Google Sheets">
+          <span class="sync-dot" id="syncDot"></span>
+          <span class="icon-label">Đồng bộ</span>
+        </button>
+        <button type="button" class="btn-primary" id="btnAddMovie">
+          <span>+ Thêm phim</span>
+        </button>
+        <button type="button" class="btn-icon" id="btnSettings" title="Cài đặt kết nối & PIN" aria-label="Cài đặt">
+          ⚙
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Connection Banner (shown if GAS API URL is not configured) -->
+  <div class="setup-banner hidden" id="setupBanner">
+    <div>
+      <strong>Chưa kết nối Google Apps Script API.</strong>
+      <span>Cấu hình URL Web App để đồng bộ phim giữa Mobile &amp; PC.</span>
+    </div>
+    <button type="button" class="btn-amber" id="btnOpenSetupFromBanner">Cài đặt ngay</button>
+  </div>
+
+  <!-- MAIN CONTAINER -->
+  <main class="main-container">
+    <!-- VIEW 1: LIBRARY / HOME -->
+    <section id="viewLibrary" class="view">
+      <!-- Continue Watching Section -->
+      <div id="continueSection" class="section-block hidden">
+        <div class="section-header">
+          <h2 class="section-title">Tiếp tục xem</h2>
+          <span class="section-meta" id="continueCount"></span>
+        </div>
+        <div id="continueRail" class="continue-rail"></div>
+      </div>
+
+      <!-- Filter & Sort Bar -->
+      <div class="filter-bar">
+        <div class="status-pills" id="statusPills" role="tablist">
+          <button type="button" class="pill active" data-status="all">Tất cả</button>
+          <button type="button" class="pill" data-status="watching">Đang xem</button>
+          <button type="button" class="pill" data-status="plan_to_watch">Xem sau</button>
+          <button type="button" class="pill" data-status="completed">Đã xong</button>
+          <button type="button" class="pill" data-status="favorite">★ Yêu thích</button>
+        </div>
+        <div class="sort-wrap">
+          <select id="sortSelect" aria-label="Sắp xếp phim">
+            <option value="recent">Mới xem gần đây</option>
+            <option value="newest">Mới thêm nhất</option>
+            <option value="title">Tên A → Z</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Movie Grid -->
+      <div id="movieGrid" class="movie-grid"></div>
+
+      <!-- Empty State -->
+      <div id="emptyLibrary" class="empty-state hidden">
+        <div class="empty-icon">🎬</div>
+        <h3>Chưa có phim nào trong thư viện</h3>
+        <p>Dán link phim Facebook công khai (phim lẻ hoặc danh sách tập phim bộ) để bắt đầu xem và đồng bộ tiến độ giữa điện thoại và máy tính.</p>
+        <button type="button" class="btn-primary" id="btnEmptyAdd">+ Thêm phim đầu tiên</button>
+      </div>
+    </section>
+
+    <!-- VIEW 2: WATCH / PLAYER -->
+    <section id="viewWatch" class="view hidden">
+      <div class="watch-topbar">
+        <button type="button" class="btn-ghost" id="btnBackLibrary">← Thư viện</button>
+        <div class="watch-title-group">
+          <h1 id="watchMovieTitle">Tên phim</h1>
+          <span id="watchEpSubtitle" class="watch-subtitle">Tập 1</span>
+        </div>
+        <div class="watch-topbar-right">
+          <button type="button" class="btn-ghost hide-mobile" id="btnCinemaMode" title="Mở rộng toàn chiều ngang">⛶ Rạp phim</button>
+          <button type="button" class="btn-ghost" id="btnEditCurrentMovie">✎ Sửa phim</button>
+        </div>
+      </div>
+
+      <div class="watch-layout" id="watchLayout">
+        <!-- Left: Video Stage & Hybrid Controls -->
+        <div class="watch-main">
+          <div class="player-stage" id="playerStage">
+            <div id="fbPlayerHost" class="fb-player-host"></div>
+            <div id="playerLoading" class="player-overlay hidden">
+              <div class="spinner"></div>
+              <p>Đang tải trình phát Facebook...</p>
+            </div>
+          </div>
+
+          <!-- Hybrid Progress Sync Bar -->
+          <div class="sync-panel">
+            <div class="sync-panel-top">
+              <div class="sync-mode-badge" id="syncModeBadge">
+                <span class="mode-dot"></span>
+                <span id="syncModeText">Đang kết nối SDK...</span>
+              </div>
+              <div class="time-readout" id="timeReadout">00:00</div>
+              <div class="sync-save-state" id="syncSaveState">Đã đồng bộ</div>
+            </div>
+
+            <div class="sync-controls-row">
+              <button type="button" class="btn-control" id="btnTimerToggle" title="Bật/tạm dừng đồng hồ đếm thời gian xem">
+                ▶ Đếm giờ
+              </button>
+              <button type="button" class="btn-control" id="btnMinus30">-30s</button>
+              <button type="button" class="btn-control" id="btnPlus30">+30s</button>
+              <div class="manual-time-group">
+                <input type="text" id="manualTimeInput" placeholder="MM:SS" inputmode="numeric" aria-label="Nhập mốc thời gian">
+                <button type="button" class="btn-amber-sm" id="btnApplyManualTime">Chốt mốc</button>
+              </div>
+              <button type="button" class="btn-control" id="btnSyncNow" title="Lưu mốc hiện tại lên Google Sheets">☁ Lưu ngay</button>
+            </div>
+
+            <div class="episode-action-row">
+              <button type="button" class="btn-ghost-sm" id="btnPrevEp">⏮ Tập trước</button>
+              <button type="button" class="btn-ghost-sm" id="btnToggleEpDone">✓ Đã xong tập</button>
+              <button type="button" class="btn-primary-sm" id="btnNextEp">Tập tiếp ⏭</button>
+              <button type="button" class="btn-ghost-sm" id="btnAddBookmark">🔖 Lưu đoạn hay</button>
+              <a id="btnOpenFbExternal" class="btn-ghost-sm" href="#" target="_blank" rel="noopener noreferrer">↗ Mở trên FB</a>
+            </div>
+          </div>
+
+          <!-- Movie Notes (optional) -->
+          <div id="watchMovieNotes" class="notes-card hidden"></div>
+        </div>
+
+        <!-- Right: Episodes & Bookmarks Panel -->
+        <aside class="watch-sidebar">
+          <div class="sidebar-tabs">
+            <button type="button" class="side-tab active" data-tab="episodes">Danh sách tập <span id="epTabCount"></span></button>
+            <button type="button" class="side-tab" data-tab="bookmarks">Mốc hay <span id="bmTabCount"></span></button>
+          </div>
+
+          <!-- Tab: Episodes -->
+          <div id="panelEpisodes" class="side-panel">
+            <div class="side-panel-actions">
+              <button type="button" class="btn-amber-sm full-width" id="btnBulkAddEpisodes">+ Thêm tập / Dán nhiều link</button>
+            </div>
+            <div id="episodeList" class="episode-list"></div>
+          </div>
+
+          <!-- Tab: Bookmarks -->
+          <div id="panelBookmarks" class="side-panel hidden">
+            <div id="bookmarkList" class="bookmark-list"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: ADD / EDIT MOVIE -->
+  <div id="modalMovie" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalMovieTitle">Thêm phim mới</h3>
+        <button type="button" class="btn-close" data-close-modal="modalMovie">✕</button>
+      </div>
+      <form id="formMovie" class="modal-body">
+        <input type="hidden" id="fMovieId">
+
+        <div class="form-group">
+          <label for="fTitle">Tên phim *</label>
+          <input type="text" id="fTitle" required placeholder="VD: Phim Hành Động Hay 2026">
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="fType">Loại phim</label>
+            <select id="fType">
+              <option value="single">Phim lẻ (1 link)</option>
+              <option value="series">Phim bộ (nhiều tập)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="fStatus">Trạng thái</label>
+            <select id="fStatus">
+              <option value="watching">Đang xem</option>
+              <option value="plan_to_watch">Xem sau</option>
+              <option value="completed">Đã xong</option>
+              <option value="paused">Tạm dừng</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group" id="fLinksGroup">
+          <label for="fLinks" id="fLinksLabel">Link Facebook *</label>
+          <textarea id="fLinks" rows="4" placeholder="Dán link Facebook công khai (fb.watch, /watch/?v=, /reel/, /share/v/)...&#10;Với phim bộ: dán mỗi tập 1 dòng để tự tạo Tập 1, Tập 2..."></textarea>
+          <small class="form-hint">Hệ thống tự động chuẩn hóa link rút gọn qua Google Apps Script.</small>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="fTags">Thể loại / Tags</label>
+            <input type="text" id="fTags" placeholder="Hành động, Cổ trang...">
+          </div>
+          <div class="form-group">
+            <label for="fPoster">Ảnh bìa (URL tùy chọn)</label>
+            <input type="url" id="fPoster" placeholder="https://...">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="fNotes">Ghi chú</label>
+          <input type="text" id="fNotes" placeholder="Nguồn Fanpage, review ngắn...">
+        </div>
+
+        <div class="form-check">
+          <label>
+            <input type="checkbox" id="fFavorite"> Đánh dấu Yêu thích ★
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-danger hidden" id="btnDeleteMovie">Xóa phim</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn-ghost" data-close-modal="modalMovie">Hủy</button>
+            <button type="submit" class="btn-primary" id="btnSaveMovie">Lưu phim</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: BULK ADD EPISODES -->
+  <div id="modalEpisodes" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Thêm tập phim (Hỗ trợ dán hàng loạt)</h3>
+        <button type="button" class="btn-close" data-close-modal="modalEpisodes">✕</button>
+      </div>
+      <form id="formEpisodes" class="modal-body">
+        <div class="form-group">
+          <label for="fBulkLinks">Danh sách link Facebook (mỗi dòng 1 tập)</label>
+          <textarea id="fBulkLinks" rows="6" required placeholder="https://fb.watch/...&#10;https://www.facebook.com/watch/?v=...&#10;Hoặc: Tên tập | https://fb.watch/..."></textarea>
+          <small class="form-hint">Mẹo: Dán link trơn để tự đánh số tiếp theo, hoặc dùng cú pháp <code>Tên tập | Link</code>.</small>
+        </div>
+        <div class="modal-footer">
+          <div class="modal-footer-right">
+            <button type="button" class="btn-ghost" data-close-modal="modalEpisodes">Hủy</button>
+            <button type="submit" class="btn-primary" id="btnSaveEpisodes">Thêm tập</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: SETTINGS -->
+  <div id="modalSettings" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Cài đặt Kết nối &amp; Bảo mật</h3>
+        <button type="button" class="btn-close" data-close-modal="modalSettings">✕</button>
+      </div>
+      <form id="formSettings" class="modal-body">
+        <div class="form-group">
+          <label for="sGasUrl">Google Apps Script Web App URL *</label>
+          <input type="url" id="sGasUrl" required placeholder="https://script.google.com/macros/s/.../exec">
+          <small class="form-hint">Dán link deploy công khai từ Google Apps Script (kết thúc bằng <code>/exec</code>).</small>
+        </div>
+
+        <div class="form-group">
+          <label for="sFbAppId">Facebook App ID</label>
+          <input type="text" id="sFbAppId" placeholder="2248238362742414">
+        </div>
+
+        <div class="form-group">
+          <label for="sPin">Mã PIN hiện tại của thiết bị này</label>
+          <input type="password" id="sPin" placeholder="Nhập PIN nếu backend đã bật khóa" autocomplete="off">
+        </div>
+
+        <hr class="divider">
+
+        <div class="form-group">
+          <label for="sNewPin">Đặt / Đổi mã PIN mới trên Server (tùy chọn)</label>
+          <div class="inline-action">
+            <input type="password" id="sNewPin" placeholder="4-12 ký tự (để trống để tắt PIN)" autocomplete="new-password">
+            <button type="button" class="btn-amber-sm" id="btnUpdateServerPin">Cập nhật PIN</button>
+          </div>
+          <small class="form-hint">Mã PIN được lưu an toàn trong ScriptProperties của Google Apps Script.</small>
+        </div>
+
+        <div id="settingsStatus" class="settings-status"></div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-ghost" id="btnTestGas">Kiểm tra kết nối</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn-ghost" data-close-modal="modalSettings">Đóng</button>
+            <button type="submit" class="btn-primary">Lưu cài đặt</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- OVERLAY: PIN GATE -->
+  <div id="pinGate" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>🔒 Nhập mã PIN cá nhân</h3>
+      </div>
+      <form id="formPinGate" class="modal-body">
+        <p class="pin-desc">Nhập mã PIN 1 lần để mở khóa Huan Cinema Sync trên thiết bị này.</p>
+        <div class="form-group">
+          <input type="password" id="pinGateInput" required placeholder="Nhập mã PIN..." autocomplete="off">
+        </div>
+        <div id="pinGateError" class="error-text"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn-ghost" id="btnPinOpenSettings">Đổi URL API</button>
+          <button type="submit" class="btn-primary">Mở khóa</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="./js/config.js"></script>
+  <script src="./js/api.js"></script>
+  <script src="./js/player.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
