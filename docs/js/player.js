@@ -165,6 +165,7 @@ window.HybridPlayer = (function () {
           this.hasInitialSeeked = true;
           try {
             this.fbVideo.seek(this.currentSec);
+            if (this.cb.onAutoSeeked) this.cb.onAutoSeeked(this.currentSec);
           } catch (e) {
             // Some reels/live replays disallow seek before metadata loads
           }
@@ -300,10 +301,24 @@ window.HybridPlayer = (function () {
       }
     }
 
+    pauseAndPush() {
+      if (this.mode === 'sdk' && this.fbVideo) {
+        this.readSdkPosition();
+        try {
+          this.fbVideo.pause();
+        } catch (e) {
+          // Ignore pause errors
+        }
+      }
+      this.stopTimers();
+      this.triggerSync(true);
+    }
+
     triggerSync(force = false, extra = {}) {
       if (!this.episode || !this.cb.onSync) return;
       const delta = Math.abs(this.currentSec - this.lastSyncedSec);
-      if (!force && delta < DEFAULTS.MIN_SYNC_DELTA_SEC) return;
+      const minDelta = extra.minDelta !== undefined ? extra.minDelta : DEFAULTS.MIN_SYNC_DELTA_SEC;
+      if (!force && delta < minDelta) return;
 
       this.lastSyncedSec = this.currentSec;
       this.lastSyncAt = Date.now();
@@ -322,14 +337,15 @@ window.HybridPlayer = (function () {
     handleVisibilityChange() {
       if (document.visibilityState === 'hidden' && this.episode) {
         this.readSdkPosition();
-        this.triggerSync(true, { keepalive: true });
+        // Flush even small progress (>= 3s) when user switches from PC <-> Mobile
+        this.triggerSync(false, { keepalive: true, minDelta: 3 });
       }
     }
 
     handlePageHide() {
       if (this.episode) {
         this.readSdkPosition();
-        this.triggerSync(true, { keepalive: true });
+        this.triggerSync(false, { keepalive: true, minDelta: 3 });
       }
     }
 

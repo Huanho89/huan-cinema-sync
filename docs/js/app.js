@@ -20,12 +20,16 @@
     episodes: [],
     bookmarks: [],
     filterStatus: 'all',
+    filterTag: '',
     searchQuery: '',
     sortBy: 'recent',
     activeMovieId: null,
     activeEpisodeId: null,
     activeSideTab: 'episodes',
-    cinemaMode: localStorage.getItem(KEYS.CINEMA_MODE) === '1'
+    cinemaMode: localStorage.getItem(KEYS.CINEMA_MODE) === '1',
+    pendingHandoff: null,
+    lastAutoPullAt: 0,
+    hasRestoredHash: false
   };
 
   // Warm, zero-purple cinematic poster palettes
@@ -103,19 +107,24 @@
       .sort((a, b) => (a.time_sec || 0) - (b.time_sec || 0));
   }
 
-  function parseBulkLinksText(rawText) {
+  function parseBulkLinksText(rawText, startEpNum = 1, isSingle = false) {
+    const start = Math.max(1, parseInt(startEpNum, 10) || 1);
+    let offset = 0;
     return String(rawText || '')
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter(Boolean)
       .map((line) => {
+        const epNum = start + offset;
+        offset += 1;
         if (line.includes('|')) {
           const idx = line.indexOf('|');
           const title = line.substring(0, idx).trim();
           const url = line.substring(idx + 1).trim();
-          return url ? { title, raw_url: url } : null;
+          return url ? { episode_number: epNum, title: title || `Tập ${epNum}`, raw_url: url } : null;
         }
-        return { raw_url: line };
+        const defaultTitle = isSingle && start === 1 && offset === 1 ? 'Full' : `Tập ${epNum}`;
+        return { episode_number: epNum, title: defaultTitle, raw_url: line };
       })
       .filter(Boolean);
   }
@@ -134,6 +143,37 @@
     }
   }
 
+  function checkCrossDeviceHandoff(prevActiveEp, newMovies, newEpisodes) {
+    if (!state.activeMovieId) return;
+    const serverMovie = newMovies.find((m) => m.movie_id === state.activeMovieId);
+    if (!serverMovie) return;
+
+    const serverTargetEpId = serverMovie.current_episode_id || state.activeEpisodeId;
+    const serverEp = newEpisodes.find((e) => e.episode_id === serverTargetEpId);
+    if (!serverEp || !serverEp.last_watched_at) return;
+
+    const localWatchedMs = prevActiveEp && prevActiveEp.last_watched_at
+      ? new Date(prevActiveEp.last_watched_at).getTime()
+      : 0;
+    const serverWatchedMs = new Date(serverEp.last_watched_at).getTime();
+    const localSec = player ? player.currentSec : (prevActiveEp ? prevActiveEp.current_time_sec : 0);
+
+    const isDifferentEp = serverEp.episode_id !== state.activeEpisodeId;
+    const isDifferentTime = Math.abs((serverEp.current_time_sec || 0) - localSec) >= 12;
+
+    if (serverWatchedMs > localWatchedMs + 8000 && (isDifferentEp || isDifferentTime)) {
+      state.pendingHandoff = {
+        movieId: serverMovie.movie_id,
+        episodeId: serverEp.episode_id,
+        episodeTitle: serverEp.title || `Tập ${serverEp.episode_number}`,
+        timeSec: serverEp.current_time_sec || 0
+      };
+      $('handoffMessage').textContent =
+        `${state.pendingHandoff.episodeTitle} • Mốc ${formatTime(state.pendingHandoff.timeSec)}`;
+      $('handoffBanner').classList.remove('hidden');
+    }
+  }
+
   async function syncFromServer(showFeedback = false) {
     const gasUrl = getGasUrl();
     $('setupBanner').classList.toggle('hidden', Boolean(gasUrl));
@@ -143,13 +183,24 @@
       return;
     }
 
+    const prevActiveEp = state.activeEpisodeId
+      ? { ...state.episodes.find((e) => e.episode_id === state.activeEpisodeId) }
+      : null;
+
     setSyncDot('syncing');
+    state.lastAutoPullAt = Date.now();
     try {
       const res = await API.bootstrap();
       const data = res.data || {};
-      state.movies = data.movies || [];
-      state.episodes = data.episodes || [];
-      state.bookmarks = data.bookmarks || [];
+      const newMovies = data.movies || [];
+      const newEpisodes = data.episodes || [];
+      const newBookmarks = data.bookmarks || [];
+
+      checkCrossDeviceHandoff(prevActiveEp, newMovies, newEpisodes);
+
+      state.movies = newMovies;
+      state.episodes = newEpisodes;
+      state.bookmarks = newBookmarks;
       API.saveCache(state);
       setSyncDot('online');
       $('pinGate').classList.add('hidden');
@@ -157,12 +208,15 @@
       renderLibrary();
       if (state.activeMovieId) {
         renderWatchSidebar();
+      } else if (!state.hasRestoredHash) {
+        restoreFromUrlHash();
       }
       if (showFeedback) {
         showToast('Đã đồng bộ dữ liệu mới nhất từ Google Sheets.');
       }
     } catch (err) {
       setSyncDot('offline');
+      renderLibrary();
       if (err.code === 'PIN_INVALID') {
         openPinGate();
         return;
@@ -173,13 +227,54 @@
     }
   }
 
+  function restoreFromUrlHash() {
+    state.hasRestoredHash = true;
+    const hash = window.location.hash || '';
+    const match = hash.match(/^#watch\/([^/]+)(?:\/([^/]+))?$/);
+    if (match && match[1]) {
+      const mov = state.movies.find((m) => m.movie_id === match[1]);
+      if (mov) {
+        openMovie(match[1], match[2] || null);
+      }
+    }
+  }
+
   // =========================================================================
   // RENDER LIBRARY VIEW
   // =========================================================================
 
   function renderLibrary() {
     renderContinueWatching();
+    renderTagFilterBar();
     renderMovieGrid();
+  }
+
+  function renderTagFilterBar() {
+    const bar = $('tagFilterBar');
+    const tagSet = new Set();
+    state.movies.forEach((m) => {
+      String(m.tags || '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .forEach((t) => tagSet.add(t));
+    });
+
+    const tags = Array.from(tagSet).sort((a, b) => a.localeCompare(b, 'vi'));
+    if (tags.length === 0) {
+      bar.classList.add('hidden');
+      state.filterTag = '';
+      return;
+    }
+
+    bar.classList.remove('hidden');
+    bar.innerHTML = [
+      `<button type="button" class="tag-chip ${!state.filterTag ? 'active' : ''}" data-filter-tag="">Tất cả thể loại</button>`,
+      ...tags.map(
+        (t) =>
+          `<button type="button" class="tag-chip ${state.filterTag === t ? 'active' : ''}" data-filter-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>`
+      )
+    ].join('');
   }
 
   function renderContinueWatching() {
@@ -249,6 +344,12 @@
       ) {
         return false;
       }
+      if (state.filterTag) {
+        const movieTags = String(m.tags || '')
+          .split(',')
+          .map((t) => t.trim().toLowerCase());
+        if (!movieTags.includes(state.filterTag.toLowerCase())) return false;
+      }
       if (q) {
         const hay = `${m.title} ${m.tags} ${m.notes}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -278,12 +379,18 @@
     grid.innerHTML = list
       .map((movie) => {
         const eps = getEpisodesForMovie(movie.movie_id);
+        const doneCount = eps.filter((e) => e.is_completed).length;
         const typeBadge = movie.type === 'series' ? `Phim bộ • ${eps.length} tập` : 'Phim lẻ';
         const curEp = eps.find((e) => e.episode_id === movie.current_episode_id) || eps[0];
         const timeMeta =
           curEp && curEp.current_time_sec > 0
             ? `${curEp.title || 'Tập ' + curEp.episode_number} (${formatTime(curEp.current_time_sec)})`
             : STATUS_LABELS[movie.status] || 'Chưa xem';
+
+        const seriesProgressHtml =
+          movie.type === 'series' && eps.length > 0
+            ? `<span class="series-progress-mini">${doneCount}/${eps.length} tập</span>`
+            : '';
 
         const posterStyle = movie.poster_url
           ? `background-image: linear-gradient(to top, rgba(11,12,14,0.85), transparent 55%), url('${escapeHtml(movie.poster_url)}')`
@@ -302,6 +409,7 @@
               <h3 class="movie-title">${escapeHtml(movie.title)}</h3>
               <div class="movie-meta">
                 <span>${escapeHtml(timeMeta)}</span>
+                ${seriesProgressHtml}
               </div>
               ${movie.tags ? `<div class="movie-tags">${escapeHtml(movie.tags)}</div>` : ''}
             </div>
@@ -328,6 +436,9 @@
 
     state.activeMovieId = movieId;
     state.activeEpisodeId = targetEp ? targetEp.episode_id : null;
+    state.pendingHandoff = null;
+    $('handoffBanner').classList.add('hidden');
+    updateWatchHash();
 
     $('viewLibrary').classList.add('hidden');
     $('viewWatch').classList.remove('hidden');
@@ -347,12 +458,25 @@
     renderWatchSidebar();
   }
 
+  function updateWatchHash() {
+    if (state.activeMovieId) {
+      const epPart = state.activeEpisodeId ? `/${state.activeEpisodeId}` : '';
+      window.history.replaceState(null, '', `#watch/${state.activeMovieId}${epPart}`);
+    } else if (window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }
+
   function closeWatchView() {
     if (player) {
       player.destroy();
     }
     state.activeMovieId = null;
     state.activeEpisodeId = null;
+    state.pendingHandoff = null;
+    $('handoffBanner').classList.add('hidden');
+    $('resumeBanner').classList.add('hidden');
+    updateWatchHash();
     $('viewWatch').classList.add('hidden');
     $('viewLibrary').classList.remove('hidden');
     $('searchWrap').classList.remove('hidden');
@@ -388,6 +512,10 @@
         $('timeReadout').textContent =
           dur > 0 ? `${formatTime(sec)} / ${formatTime(dur)}` : formatTime(sec);
       },
+      onAutoSeeked: (sec) => {
+        $('resumeBanner').classList.add('hidden');
+        showToast(`Đã tự động tua tới mốc ${formatTime(sec)}`);
+      },
       onSync: (progressPayload) => {
         handleSyncProgress(progressPayload);
       },
@@ -420,6 +548,15 @@
     $('btnToggleEpDone').classList.toggle('active-done', Boolean(ep.is_completed));
     $('btnToggleEpDone').textContent = ep.is_completed ? '✓ Đã xem xong' : '✓ Đánh dấu xong';
     $('syncSaveState').textContent = 'Đã đồng bộ';
+    updateWatchHash();
+
+    if (ep.current_time_sec > 10) {
+      $('resumeBannerText').textContent =
+        `⏱ Lần trước bạn xem tới ${formatTime(ep.current_time_sec)} — Nếu video chưa tự tua, hãy kéo thanh tua tới mốc này rồi bấm ▶ Đếm giờ.`;
+      $('resumeBanner').classList.remove('hidden');
+    } else {
+      $('resumeBanner').classList.add('hidden');
+    }
 
     player.loadEpisode(ep);
   }
@@ -493,6 +630,7 @@
                   </div>
                   <div class="ep-item-actions">
                     ${ep.is_completed ? '<span class="ep-status-done" title="Đã xem xong">✓</span>' : ''}
+                    <button type="button" class="btn-tiny-edit" data-edit-ep="${escapeHtml(ep.episode_id)}" title="Sửa số tập / tên / link">✎</button>
                     <button type="button" class="btn-tiny-del" data-del-ep="${escapeHtml(ep.episode_id)}" title="Xóa tập này">✕</button>
                   </div>
                 </div>
@@ -534,6 +672,7 @@
     $('fNotes').value = movie ? movie.notes : '';
     $('fFavorite').checked = movie ? Boolean(movie.is_favorite) : false;
     $('fLinks').value = '';
+    $('fStartEp').value = '1';
 
     $('fLinksGroup').classList.toggle('hidden', isEdit);
     $('btnDeleteMovie').classList.toggle('hidden', !isEdit);
@@ -553,7 +692,9 @@
     e.preventDefault();
     const movieId = $('fMovieId').value.trim();
     const isNew = !movieId;
-    const links = isNew ? parseBulkLinksText($('fLinks').value) : [];
+    const startEp = parseInt($('fStartEp').value, 10) || 1;
+    const isSingle = $('fType').value === 'single';
+    const links = isNew ? parseBulkLinksText($('fLinks').value, startEp, isSingle) : [];
 
     if (isNew && links.length === 0) {
       showToast('Vui lòng dán ít nhất 1 link Facebook.');
@@ -640,7 +781,8 @@
   async function handleBulkAddEpisodes(e) {
     e.preventDefault();
     if (!state.activeMovieId) return;
-    const links = parseBulkLinksText($('fBulkLinks').value);
+    const startEp = parseInt($('fBulkStartEp').value, 10) || 1;
+    const links = parseBulkLinksText($('fBulkLinks').value, startEp, false);
     if (links.length === 0) {
       showToast('Vui lòng dán ít nhất 1 link tập phim.');
       return;
@@ -670,6 +812,65 @@
     } finally {
       btn.disabled = false;
       btn.textContent = 'Thêm tập';
+    }
+  }
+
+  function openEditEpisodeModal(epId) {
+    const ep = state.episodes.find((e) => e.episode_id === epId);
+    if (!ep) return;
+    $('eEpId').value = ep.episode_id;
+    $('eEpNumber').value = ep.episode_number || 1;
+    $('eEpTitle').value = ep.title || `Tập ${ep.episode_number || 1}`;
+    $('eEpUrl').value = ep.raw_url || ep.canonical_url || '';
+    $('eEpDone').checked = Boolean(ep.is_completed);
+    $('modalEditEpisode').classList.remove('hidden');
+    $('eEpNumber').focus();
+  }
+
+  async function handleSaveEditEpisode(e) {
+    e.preventDefault();
+    const epId = $('eEpId').value.trim();
+    if (!epId) return;
+    const prevEp = state.episodes.find((ep) => ep.episode_id === epId);
+    const prevUrl = prevEp ? prevEp.raw_url : '';
+
+    const btn = $('btnSaveEditEpisode');
+    btn.disabled = true;
+    btn.textContent = 'Đang lưu...';
+
+    const payload = {
+      episode_id: epId,
+      episode_number: parseInt($('eEpNumber').value, 10) || 1,
+      title: $('eEpTitle').value.trim(),
+      raw_url: $('eEpUrl').value.trim(),
+      is_completed: $('eEpDone').checked
+    };
+
+    try {
+      const res = await API.updateEpisode(payload);
+      const updated = res.data && res.data.episode ? res.data.episode : null;
+      if (updated) {
+        const idx = state.episodes.findIndex((ep) => ep.episode_id === epId);
+        if (idx >= 0) state.episodes[idx] = updated;
+        API.saveCache(state);
+      }
+      $('modalEditEpisode').classList.add('hidden');
+      showToast('Đã cập nhật thông tin tập phim.');
+      renderWatchSidebar();
+      if (state.activeEpisodeId === epId) {
+        if (updated && updated.raw_url !== prevUrl) {
+          loadActiveEpisode();
+        } else if (updated) {
+          $('watchEpSubtitle').textContent = `${updated.title} • Mốc đã lưu: ${formatTime(updated.current_time_sec)}`;
+          $('btnToggleEpDone').classList.toggle('active-done', Boolean(updated.is_completed));
+          $('btnToggleEpDone').textContent = updated.is_completed ? '✓ Đã xem xong' : '✓ Đánh dấu xong';
+        }
+      }
+    } catch (err) {
+      showToast('Lỗi cập nhật tập: ' + err.message, 3500);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Lưu thay đổi';
     }
   }
 
@@ -802,6 +1003,40 @@
       renderMovieGrid();
     });
 
+    $('tagFilterBar').addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-filter-tag]');
+      if (!chip) return;
+      state.filterTag = chip.dataset.filterTag;
+      renderTagFilterBar();
+      renderMovieGrid();
+    });
+
+    // Handoff & Resume banners
+    $('btnApplyHandoff').addEventListener('click', () => {
+      if (!state.pendingHandoff) return;
+      const { episodeId, timeSec, episodeTitle } = state.pendingHandoff;
+      $('handoffBanner').classList.add('hidden');
+      state.pendingHandoff = null;
+
+      if (episodeId !== state.activeEpisodeId) {
+        state.activeEpisodeId = episodeId;
+        loadActiveEpisode();
+        renderWatchSidebar();
+      } else if (player) {
+        player.setTime(timeSec, false);
+      }
+      showToast(`Đã đồng bộ sang ${episodeTitle} • ${formatTime(timeSec)}`);
+    });
+
+    $('btnDismissHandoff').addEventListener('click', () => {
+      $('handoffBanner').classList.add('hidden');
+      state.pendingHandoff = null;
+    });
+
+    $('btnDismissResume').addEventListener('click', () => {
+      $('resumeBanner').classList.add('hidden');
+    });
+
     // Open movie cards (Continue Watching & Library Grid)
     document.addEventListener('click', (e) => {
       const card = e.target.closest('[data-open-movie]');
@@ -831,11 +1066,20 @@
     $('btnTimerToggle').addEventListener('click', () => {
       if (player) player.toggleSmartTimer();
     });
+    $('btnMinus60').addEventListener('click', () => {
+      if (player) player.adjustTime(-60);
+    });
     $('btnMinus30').addEventListener('click', () => {
       if (player) player.adjustTime(-30);
     });
     $('btnPlus30').addEventListener('click', () => {
       if (player) player.adjustTime(30);
+    });
+    $('btnPlus60').addEventListener('click', () => {
+      if (player) player.adjustTime(60);
+    });
+    $('btnPlus300').addEventListener('click', () => {
+      if (player) player.adjustTime(300);
     });
     $('btnApplyManualTime').addEventListener('click', () => {
       const sec = parseTimeToSec($('manualTimeInput').value);
@@ -850,8 +1094,8 @@
     });
     $('btnSyncNow').addEventListener('click', () => {
       if (player) {
-        player.triggerSync(true);
-        showToast('Đang lưu mốc hiện tại lên Google Sheets...');
+        player.pauseAndPush();
+        showToast(`✅ Đã đẩy mốc ${formatTime(player.currentSec)} lên mây — Sẵn sàng mở tiếp trên thiết bị kia!`, 3200);
       }
     });
 
@@ -891,6 +1135,20 @@
         await API.updateEpisode({ episode_id: ep.episode_id, is_completed: nextDone });
         API.saveCache(state);
         showToast(nextDone ? 'Đã đánh dấu xem xong tập này.' : 'Đã bỏ đánh dấu xong.');
+
+        // If all episodes of the movie are completed, offer to mark the movie completed
+        if (nextDone) {
+          const allEps = getEpisodesForMovie(state.activeMovieId);
+          const movie = state.movies.find((m) => m.movie_id === state.activeMovieId);
+          if (movie && movie.status !== 'completed' && allEps.length > 0 && allEps.every((e) => e.is_completed)) {
+            if (confirm(`Bạn đã xem xong toàn bộ ${allEps.length} tập của "${movie.title}". Đánh dấu hoàn thành bộ phim này?`)) {
+              movie.status = 'completed';
+              await API.saveMovie({ movie_id: movie.movie_id, status: 'completed' });
+              API.saveCache(state);
+              showToast('🎉 Đã chuyển phim sang mục Đã xong!');
+            }
+          }
+        }
       } catch (err) {
         showToast('Lỗi cập nhật trạng thái tập: ' + err.message);
       }
@@ -933,12 +1191,22 @@
     });
 
     $('btnBulkAddEpisodes').addEventListener('click', () => {
+      const eps = getEpisodesForMovie(state.activeMovieId);
+      const maxNum = eps.reduce((max, e) => Math.max(max, e.episode_number || 0), 0);
+      $('fBulkStartEp').value = String(maxNum + 1);
       $('fBulkLinks').value = '';
       $('modalEpisodes').classList.remove('hidden');
       $('fBulkLinks').focus();
     });
 
     $('episodeList').addEventListener('click', async (e) => {
+      const editBtn = e.target.closest('[data-edit-ep]');
+      if (editBtn) {
+        e.stopPropagation();
+        openEditEpisodeModal(editBtn.dataset.editEp);
+        return;
+      }
+
       const delBtn = e.target.closest('[data-del-ep]');
       if (delBtn) {
         e.stopPropagation();
@@ -1001,6 +1269,7 @@
     $('formMovie').addEventListener('submit', handleSaveMovie);
     $('btnDeleteMovie').addEventListener('click', handleDeleteMovie);
     $('formEpisodes').addEventListener('submit', handleBulkAddEpisodes);
+    $('formEditEpisode').addEventListener('submit', handleSaveEditEpisode);
     $('formSettings').addEventListener('submit', handleSaveSettings);
     $('btnTestGas').addEventListener('click', handleTestGas);
     $('btnUpdateServerPin').addEventListener('click', handleUpdateServerPin);
@@ -1008,6 +1277,50 @@
     $('btnPinOpenSettings').addEventListener('click', () => {
       $('pinGate').classList.add('hidden');
       openSettingsModal();
+    });
+
+    // Live Cross-Device Handoff: auto-pull latest progress when returning to tab/app
+    const triggerAutoPull = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (Date.now() - state.lastAutoPullAt < 10000) return;
+      syncFromServer(false);
+    };
+    document.addEventListener('visibilitychange', triggerAutoPull);
+    window.addEventListener('focus', triggerAutoPull);
+
+    // PC Keyboard Shortcuts in Watch View
+    document.addEventListener('keydown', (e) => {
+      if (!state.activeMovieId) return;
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      const anyModalOpen = Boolean(document.querySelector('.modal-backdrop:not(.hidden)'));
+      if (anyModalOpen) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        $('btnTimerToggle').click();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        $('btnMinus30').click();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        $('btnPlus30').click();
+      } else if (e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        $('btnSyncNow').click();
+      } else if (e.key === 'b' || e.key === 'B') {
+        e.preventDefault();
+        $('btnAddBookmark').click();
+      } else if (e.key === 'c' || e.key === 'C') {
+        e.preventDefault();
+        $('btnCinemaMode').click();
+      } else if (e.key === 'p' || e.key === 'P') {
+        e.preventDefault();
+        $('btnPrevEp').click();
+      } else if (e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        $('btnNextEp').click();
+      }
     });
   }
 

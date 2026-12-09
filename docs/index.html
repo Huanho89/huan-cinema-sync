@@ -87,6 +87,9 @@
         </div>
       </div>
 
+      <!-- Tag Filter Bar (auto-populated when movies have tags) -->
+      <div id="tagFilterBar" class="tag-filter-bar hidden"></div>
+
       <!-- Movie Grid -->
       <div id="movieGrid" class="movie-grid"></div>
 
@@ -124,6 +127,24 @@
             </div>
           </div>
 
+          <!-- Cross-Device Handoff Alert Banner -->
+          <div id="handoffBanner" class="handoff-banner hidden">
+            <div class="handoff-text">
+              <strong>🔄 Phát hiện tiến độ mới từ thiết bị khác</strong>
+              <span id="handoffMessage"></span>
+            </div>
+            <div class="handoff-actions">
+              <button type="button" class="btn-amber-sm" id="btnApplyHandoff">Tiếp tục từ mốc mới</button>
+              <button type="button" class="btn-close" id="btnDismissHandoff" aria-label="Đóng">✕</button>
+            </div>
+          </div>
+
+          <!-- Resume Reminder Banner (shown when resuming a partially watched episode) -->
+          <div id="resumeBanner" class="resume-banner hidden">
+            <span id="resumeBannerText"></span>
+            <button type="button" class="btn-close" id="btnDismissResume" aria-label="Đóng">✕</button>
+          </div>
+
           <!-- Hybrid Progress Sync Bar -->
           <div class="sync-panel">
             <div class="sync-panel-top">
@@ -136,24 +157,31 @@
             </div>
 
             <div class="sync-controls-row">
-              <button type="button" class="btn-control" id="btnTimerToggle" title="Bật/tạm dừng đồng hồ đếm thời gian xem">
+              <button type="button" class="btn-control" id="btnTimerToggle" title="Bật/tạm dừng đồng hồ đếm thời gian xem (Space)">
                 ▶ Đếm giờ
               </button>
-              <button type="button" class="btn-control" id="btnMinus30">-30s</button>
-              <button type="button" class="btn-control" id="btnPlus30">+30s</button>
+              <button type="button" class="btn-control" id="btnMinus60" title="Lùi 1 phút">-1p</button>
+              <button type="button" class="btn-control" id="btnMinus30" title="Lùi 30 giây (←)">-30s</button>
+              <button type="button" class="btn-control" id="btnPlus30" title="Tới 30 giây (→)">+30s</button>
+              <button type="button" class="btn-control" id="btnPlus60" title="Tới 1 phút">+1p</button>
+              <button type="button" class="btn-control" id="btnPlus300" title="Tới 5 phút">+5p</button>
               <div class="manual-time-group">
                 <input type="text" id="manualTimeInput" placeholder="MM:SS" inputmode="numeric" aria-label="Nhập mốc thời gian">
                 <button type="button" class="btn-amber-sm" id="btnApplyManualTime">Chốt mốc</button>
               </div>
-              <button type="button" class="btn-control" id="btnSyncNow" title="Lưu mốc hiện tại lên Google Sheets">☁ Lưu ngay</button>
+              <button type="button" class="btn-control" id="btnSyncNow" title="Lưu & đẩy mốc sang thiết bị khác (S)">☁ Đẩy sang máy khác</button>
             </div>
 
             <div class="episode-action-row">
-              <button type="button" class="btn-ghost-sm" id="btnPrevEp">⏮ Tập trước</button>
+              <button type="button" class="btn-ghost-sm" id="btnPrevEp" title="Phím P">⏮ Tập trước</button>
               <button type="button" class="btn-ghost-sm" id="btnToggleEpDone">✓ Đã xong tập</button>
-              <button type="button" class="btn-primary-sm" id="btnNextEp">Tập tiếp ⏭</button>
-              <button type="button" class="btn-ghost-sm" id="btnAddBookmark">🔖 Lưu đoạn hay</button>
+              <button type="button" class="btn-primary-sm" id="btnNextEp" title="Phím N">Tập tiếp ⏭</button>
+              <button type="button" class="btn-ghost-sm" id="btnAddBookmark" title="Phím B">🔖 Lưu đoạn hay</button>
               <a id="btnOpenFbExternal" class="btn-ghost-sm" href="#" target="_blank" rel="noopener noreferrer">↗ Mở trên FB</a>
+            </div>
+
+            <div class="shortcuts-hint hide-mobile">
+              Phím tắt PC: <code>←/→</code> ±30s · <code>Space</code> Đếm giờ · <code>S</code> Đẩy tiến độ · <code>B</code> Lưu mốc · <code>C</code> Rạp phim · <code>P/N</code> Tập trước/sau
             </div>
           </div>
 
@@ -220,9 +248,15 @@
         </div>
 
         <div class="form-group" id="fLinksGroup">
-          <label for="fLinks" id="fLinksLabel">Link Facebook *</label>
-          <textarea id="fLinks" rows="4" placeholder="Dán link Facebook công khai (fb.watch, /watch/?v=, /reel/, /share/v/)...&#10;Với phim bộ: dán mỗi tập 1 dòng để tự tạo Tập 1, Tập 2..."></textarea>
-          <small class="form-hint">Hệ thống tự động chuẩn hóa link rút gọn qua Google Apps Script.</small>
+          <div class="label-with-input">
+            <label for="fLinks" id="fLinksLabel">Link Facebook *</label>
+            <div class="start-ep-wrap" id="fStartEpWrap">
+              <label for="fStartEp">Bắt đầu từ tập:</label>
+              <input type="number" id="fStartEp" min="1" value="1">
+            </div>
+          </div>
+          <textarea id="fLinks" rows="4" placeholder="Dán link Facebook công khai (fb.watch, /watch/?v=, /reel/, /share/v/)...&#10;Với phim bộ: dán mỗi tập 1 dòng, hoặc ghi: Tập 2 | https://fb.watch/..."></textarea>
+          <small class="form-hint">Mẹo: Nhập số tập bắt đầu ở góc phải nếu bạn thêm từ Tập 2, Tập 5... trở đi.</small>
         </div>
 
         <div class="form-row">
@@ -267,14 +301,58 @@
       </div>
       <form id="formEpisodes" class="modal-body">
         <div class="form-group">
-          <label for="fBulkLinks">Danh sách link Facebook (mỗi dòng 1 tập)</label>
-          <textarea id="fBulkLinks" rows="6" required placeholder="https://fb.watch/...&#10;https://www.facebook.com/watch/?v=...&#10;Hoặc: Tên tập | https://fb.watch/..."></textarea>
-          <small class="form-hint">Mẹo: Dán link trơn để tự đánh số tiếp theo, hoặc dùng cú pháp <code>Tên tập | Link</code>.</small>
+          <div class="label-with-input">
+            <label for="fBulkLinks">Danh sách link Facebook (mỗi dòng 1 tập)</label>
+            <div class="start-ep-wrap">
+              <label for="fBulkStartEp">Bắt đầu từ tập:</label>
+              <input type="number" id="fBulkStartEp" min="1" value="1">
+            </div>
+          </div>
+          <textarea id="fBulkLinks" rows="6" required placeholder="https://fb.watch/...&#10;https://www.facebook.com/watch/?v=...&#10;Hoặc: Tập 5 - Bản đẹp | https://fb.watch/..."></textarea>
+          <small class="form-hint">Mẹo: Đổi "Bắt đầu từ tập" hoặc dùng cú pháp <code>Tên tập | Link</code> để tùy biến tên tập.</small>
         </div>
         <div class="modal-footer">
           <div class="modal-footer-right">
             <button type="button" class="btn-ghost" data-close-modal="modalEpisodes">Hủy</button>
             <button type="submit" class="btn-primary" id="btnSaveEpisodes">Thêm tập</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EDIT SINGLE EPISODE -->
+  <div id="modalEditEpisode" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>Chỉnh sửa tập phim</h3>
+        <button type="button" class="btn-close" data-close-modal="modalEditEpisode">✕</button>
+      </div>
+      <form id="formEditEpisode" class="modal-body">
+        <input type="hidden" id="eEpId">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="eEpNumber">Số tập *</label>
+            <input type="number" id="eEpNumber" min="1" required>
+          </div>
+          <div class="form-group">
+            <label for="eEpTitle">Tên hiển thị *</label>
+            <input type="text" id="eEpTitle" required placeholder="VD: Tập 2">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="eEpUrl">Link Facebook *</label>
+          <input type="url" id="eEpUrl" required placeholder="https://www.facebook.com/...">
+        </div>
+        <div class="form-check">
+          <label>
+            <input type="checkbox" id="eEpDone"> Đã xem xong tập này
+          </label>
+        </div>
+        <div class="modal-footer">
+          <div class="modal-footer-right">
+            <button type="button" class="btn-ghost" data-close-modal="modalEditEpisode">Hủy</button>
+            <button type="submit" class="btn-primary" id="btnSaveEditEpisode">Lưu thay đổi</button>
           </div>
         </div>
       </form>
