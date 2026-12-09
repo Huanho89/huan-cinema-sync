@@ -95,10 +95,33 @@
     if (status === 'offline') dot.classList.add('offline');
   }
 
+  function extractSmartEpisodeNumber(title, fallbackNum) {
+    const t = String(title || '').trim();
+    // Match explicit episode labels first: "Tập 2", "Tap 12", "Ep 3", "Episode 4", "#5"
+    const explicit = t.match(/(?:tập|tap|ep|episode|#)\s*(\d+(?:\.\d+)?)/i);
+    if (explicit && explicit[1]) {
+      return Number(explicit[1]);
+    }
+    // Fallback to standalone leading/trailing number if title is purely numeric or starts with number
+    const leading = t.match(/^(\d+(?:\.\d+)?)\b/);
+    if (leading && leading[1]) {
+      return Number(leading[1]);
+    }
+    const n = Number(fallbackNum);
+    return isNaN(n) ? 0 : n;
+  }
+
   function getEpisodesForMovie(movieId) {
     return state.episodes
       .filter((ep) => ep.movie_id === movieId)
-      .sort((a, b) => (a.episode_number || 0) - (b.episode_number || 0));
+      .sort((a, b) => {
+        const numA = extractSmartEpisodeNumber(a.title, a.episode_number);
+        const numB = extractSmartEpisodeNumber(b.title, b.episode_number);
+        if (numA !== numB) return numA - numB;
+        const epNumDiff = (Number(a.episode_number) || 0) - (Number(b.episode_number) || 0);
+        if (epNumDiff !== 0) return epNumDiff;
+        return String(a.title || '').localeCompare(String(b.title || ''), 'vi', { numeric: true });
+      });
   }
 
   function getBookmarksForEpisode(episodeId) {
@@ -121,7 +144,8 @@
           const idx = line.indexOf('|');
           const title = line.substring(0, idx).trim();
           const url = line.substring(idx + 1).trim();
-          return url ? { episode_number: epNum, title: title || `Tập ${epNum}`, raw_url: url } : null;
+          const smartNum = extractSmartEpisodeNumber(title, epNum);
+          return url ? { episode_number: smartNum, title: title || `Tập ${epNum}`, raw_url: url } : null;
         }
         const defaultTitle = isSingle && start === 1 && offset === 1 ? 'Full' : `Tập ${epNum}`;
         return { episode_number: epNum, title: defaultTitle, raw_url: line };
@@ -159,14 +183,17 @@
     const localSec = player ? player.currentSec : (prevActiveEp ? prevActiveEp.current_time_sec : 0);
 
     const isDifferentEp = serverEp.episode_id !== state.activeEpisodeId;
-    const isDifferentTime = Math.abs((serverEp.current_time_sec || 0) - localSec) >= 12;
+    const serverSec = serverEp.current_time_sec || 0;
+    const isHigherOrNewerTime =
+      (serverSec > localSec + 8) ||
+      (serverWatchedMs > localWatchedMs + 8000 && Math.abs(serverSec - localSec) >= 10 && serverSec > 0);
 
-    if (serverWatchedMs > localWatchedMs + 8000 && (isDifferentEp || isDifferentTime)) {
+    if (isDifferentEp && serverWatchedMs > localWatchedMs + 5000 || isHigherOrNewerTime) {
       state.pendingHandoff = {
         movieId: serverMovie.movie_id,
         episodeId: serverEp.episode_id,
         episodeTitle: serverEp.title || `Tập ${serverEp.episode_number}`,
-        timeSec: serverEp.current_time_sec || 0
+        timeSec: serverSec
       };
       $('handoffMessage').textContent =
         `${state.pendingHandoff.episodeTitle} • Mốc ${formatTime(state.pendingHandoff.timeSec)}`;
@@ -511,6 +538,10 @@
       onTimeUpdate: (sec, dur) => {
         $('timeReadout').textContent =
           dur > 0 ? `${formatTime(sec)} / ${formatTime(dur)}` : formatTime(sec);
+        const manualInput = $('manualTimeInput');
+        if (manualInput && document.activeElement !== manualInput) {
+          manualInput.value = formatTime(sec);
+        }
       },
       onAutoSeeked: (sec) => {
         $('resumeBanner').classList.add('hidden');
@@ -601,7 +632,10 @@
       }
       API.saveCache(state);
       setSyncDot('online');
-      $('syncSaveState').textContent = `Đã lưu lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
+      $('syncSaveState').textContent = `Đã lưu ${formatTime(payload.current_time_sec)} lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
+      if (payload.reason === 'pause') {
+        showToast(`⏸ Đã tự động chốt mốc ${formatTime(payload.current_time_sec)}`, 2200);
+      }
     } catch (err) {
       setSyncDot('offline');
       $('syncSaveState').textContent = 'Lưu tạm local (lỗi mạng)';
@@ -1082,14 +1116,20 @@
       if (player) player.adjustTime(300);
     });
     $('btnApplyManualTime').addEventListener('click', () => {
-      const sec = parseTimeToSec($('manualTimeInput').value);
-      if (sec === null) {
-        showToast('Định dạng không hợp lệ. Nhập kiểu 45:20 hoặc 1:12:05');
+      const inputVal = $('manualTimeInput').value.trim();
+      const liveSec = player ? player.captureLivePosition() : 0;
+      const parsedSec = parseTimeToSec(inputVal);
+
+      if (parsedSec === null) {
+        showToast('Định dạng không hợp lệ. Nhập kiểu 45:20 hoặc 1:10:09');
         return;
       }
+
+      // If input still shows 00:00 while live player is ahead, capture live position instead of resetting to 0
+      const targetSec = parsedSec === 0 && liveSec > 0 ? liveSec : parsedSec;
       if (player) {
-        player.setTime(sec, true);
-        showToast(`Đã chốt mốc ${formatTime(sec)}`);
+        player.setTime(targetSec, true, targetSec === 0);
+        showToast(`✅ Đã chốt mốc ${formatTime(targetSec)}`);
       }
     });
     $('btnSyncNow').addEventListener('click', () => {
@@ -1267,6 +1307,21 @@
         const sec = Number(bmItem.dataset.jumpBm) || 0;
         player.setTime(sec, false);
         showToast(`Đã nhảy tới mốc ${formatTime(sec)}`);
+      }
+    });
+
+    // Auto-sync episode number & title in Edit Episode modal
+    $('eEpNumber').addEventListener('input', () => {
+      const num = parseInt($('eEpNumber').value, 10);
+      const curTitle = $('eEpTitle').value.trim();
+      if (!isNaN(num) && (/^tập\s*\d+$/i.test(curTitle) || !curTitle)) {
+        $('eEpTitle').value = `Tập ${num}`;
+      }
+    });
+    $('eEpTitle').addEventListener('input', () => {
+      const detected = extractSmartEpisodeNumber($('eEpTitle').value, NaN);
+      if (!isNaN(detected) && detected > 0) {
+        $('eEpNumber').value = String(Math.floor(detected));
       }
     });
 
