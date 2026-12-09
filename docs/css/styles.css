@@ -613,15 +613,18 @@ button, input, select, textarea {
 .fb-player-host {
   width: 100%;
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
+  position: relative;
 }
 
+.fb-player-host .fb-video,
+.fb-player-host .fb-video > span,
 .fb-player-host iframe {
+  display: block !important;
   width: 100% !important;
   height: 100% !important;
-  border: none;
+  min-height: 220px;
+  border: none !important;
 }
 
 .player-overlay {

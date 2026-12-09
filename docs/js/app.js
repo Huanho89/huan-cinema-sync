@@ -1098,6 +1098,12 @@
         showToast(`✅ Đã đẩy mốc ${formatTime(player.currentSec)} lên mây — Sẵn sàng mở tiếp trên thiết bị kia!`, 3200);
       }
     });
+    $('btnSwitchIframe').addEventListener('click', () => {
+      if (player) {
+        player.switchToIframeFallback();
+        showToast('Đã chuyển sang trình phát Iframe dự phòng.');
+      }
+    });
 
     // Episode Navigation & Actions
     $('btnPrevEp').addEventListener('click', () => {

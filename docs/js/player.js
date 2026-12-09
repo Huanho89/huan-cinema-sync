@@ -125,12 +125,14 @@ window.HybridPlayer = (function () {
 
     renderFbXfbml(videoUrl) {
       this.hostEl.innerHTML = '';
+      const measuredWidth = Math.max(320, Math.floor(this.hostEl.clientWidth || 720));
       const div = document.createElement('div');
       div.className = 'fb-video';
       div.setAttribute('data-href', videoUrl);
-      div.setAttribute('data-width', 'auto');
+      div.setAttribute('data-width', String(measuredWidth));
       div.setAttribute('data-show-text', 'false');
       div.setAttribute('data-allowfullscreen', 'true');
+      div.setAttribute('data-autoplay', 'false');
       this.hostEl.appendChild(div);
 
       try {
@@ -146,8 +148,19 @@ window.HybridPlayer = (function () {
 
     renderIframeFallback(videoUrl) {
       const encoded = encodeURIComponent(videoUrl);
-      const src = `https://www.facebook.com/plugins/video.php?href=${encoded}&show_text=false&width=720`;
-      this.hostEl.innerHTML = `<iframe src="${src}" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen="true"></iframe>`;
+      const measuredWidth = Math.max(320, Math.floor(this.hostEl.clientWidth || 720));
+      const src = `https://www.facebook.com/plugins/video.php?href=${encoded}&show_text=false&width=${measuredWidth}`;
+      this.hostEl.innerHTML = `<iframe src="${src}" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen="true" scrolling="no"></iframe>`;
+    }
+
+    switchToIframeFallback() {
+      if (!this.episode) return;
+      this.stopTimers();
+      this.fbVideo = null;
+      const videoUrl = this.episode.canonical_url || this.episode.raw_url;
+      this.renderIframeFallback(videoUrl);
+      this.showLoading(false);
+      this.setMode('timer');
     }
 
     attachSdkVideo(videoInstance) {

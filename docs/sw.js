@@ -1,4 +1,4 @@
-const CACHE_NAME = 'huan-cinema-sync-v1.1';
+const CACHE_NAME = 'huan-cinema-sync-v1.2';
 const ASSETS = [
   './',
   './index.html',
@@ -27,9 +27,9 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// Network-First strategy so updates on GitHub Pages appear immediately on reload
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Never cache Google Apps Script API or Facebook CDN/SDK requests
   if (
     event.request.method !== 'GET' ||
     url.hostname.includes('script.google.com') ||
@@ -41,17 +41,14 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const networkFetch = fetch(event.request)
-        .then((response) => {
-          if (response && response.status === 200 && response.type === 'basic') {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    })
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
