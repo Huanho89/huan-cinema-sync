@@ -1,5 +1,5 @@
 /**
- * Huan Cinema Sync - Google Apps Script API Client & Cache-First Layer
+ * Huan Cinema Sync - Google Apps Script API Client, Cache-First & Offline Sync Queue (v2.0)
  * Sends POST with text/plain;charset=utf-8 to bypass CORS preflight on GAS.
  */
 window.CinemaAPI = (function () {
@@ -26,6 +26,39 @@ window.CinemaAPI = (function () {
     } catch (e) {
       // Ignore storage quota errors
     }
+  }
+
+  // Offline Sync Queue: stores latest unsynced progress per episode_id
+  function loadOfflineQueue() {
+    try {
+      const raw = localStorage.getItem(KEYS.OFFLINE_QUEUE);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveOfflineQueue(queueObj) {
+    try {
+      localStorage.setItem(KEYS.OFFLINE_QUEUE, JSON.stringify(queueObj || {}));
+    } catch (e) {
+      // Ignore storage errors
+    }
+  }
+
+  function enqueueOfflineSync(progressPayload) {
+    if (!progressPayload || !progressPayload.episode_id) return;
+    const queue = loadOfflineQueue();
+    queue[progressPayload.episode_id] = {
+      ...progressPayload,
+      queued_at: new Date().toISOString()
+    };
+    saveOfflineQueue(queue);
+  }
+
+  function getOfflineQueueCount() {
+    return Object.keys(loadOfflineQueue()).length;
   }
 
   async function request(action, payload = {}, options = {}) {
@@ -68,13 +101,39 @@ window.CinemaAPI = (function () {
     return json;
   }
 
+  async function flushOfflineQueue() {
+    const queue = loadOfflineQueue();
+    const epIds = Object.keys(queue);
+    if (epIds.length === 0 || !getGasUrl()) return { flushed: 0, remaining: epIds.length };
+
+    let flushed = 0;
+    for (let i = 0; i < epIds.length; i++) {
+      const epId = epIds[i];
+      const item = queue[epId];
+      try {
+        await request('syncProgress', item);
+        delete queue[epId];
+        flushed += 1;
+      } catch (e) {
+        // Stop flushing if still offline
+        break;
+      }
+    }
+    saveOfflineQueue(queue);
+    return { flushed, remaining: Object.keys(queue).length };
+  }
+
   return {
     loadCache,
     saveCache,
+    enqueueOfflineSync,
+    getOfflineQueueCount,
+    flushOfflineQueue,
     ping: (gasUrl) => request('ping', {}, { gasUrl }),
     verifyPin: (pin) => request('verifyPin', {}, { pin }),
     setPin: (newPin) => request('setPin', { newPin }),
     bootstrap: () => request('bootstrap'),
+    heartbeat: (activeMovieId) => request('heartbeat', { active_movie_id: activeMovieId || '' }),
     saveMovie: (moviePayload) => request('saveMovie', moviePayload),
     deleteMovie: (movieId) => request('deleteMovie', { movie_id: movieId }),
     addEpisodes: (movieId, links) => request('addEpisodes', { movie_id: movieId, links }),

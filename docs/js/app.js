@@ -4,6 +4,12 @@
 (function () {
   const {
     KEYS,
+    DEFAULTS,
+    getDeviceId,
+    getDeviceName,
+    setDeviceName,
+    getSmartRewind,
+    setSmartRewind,
     getGasUrl,
     setGasUrl,
     getFbAppId,
@@ -11,7 +17,8 @@
     getPin,
     setPin,
     formatTime,
-    parseTimeToSec
+    parseTimeToSec,
+    formatRelativeTime
   } = window.CinemaConfig;
   const API = window.CinemaAPI;
 
@@ -27,8 +34,12 @@
     activeEpisodeId: null,
     activeSideTab: 'episodes',
     cinemaMode: localStorage.getItem(KEYS.CINEMA_MODE) === '1',
+    lightsOff: false,
     pendingHandoff: null,
+    lastSessionWatch: null,
+    lastHandoffUrl: '',
     lastAutoPullAt: 0,
+    heartbeatInterval: null,
     hasRestoredHash: false,
     sleepEndAt: 0,
     sleepInterval: null,
@@ -191,16 +202,36 @@
       (serverSec > localSec + 8) ||
       (serverWatchedMs > localWatchedMs + 8000 && Math.abs(serverSec - localSec) >= 10 && serverSec > 0);
 
-    if (isDifferentEp && serverWatchedMs > localWatchedMs + 5000 || isHigherOrNewerTime) {
-      state.pendingHandoff = {
-        movieId: serverMovie.movie_id,
-        episodeId: serverEp.episode_id,
-        episodeTitle: serverEp.title || `Tập ${serverEp.episode_number}`,
-        timeSec: serverSec
-      };
-      $('handoffMessage').textContent =
-        `${state.pendingHandoff.episodeTitle} • Mốc ${formatTime(state.pendingHandoff.timeSec)}`;
-      $('handoffBanner').classList.remove('hidden');
+    if ((isDifferentEp && serverWatchedMs > localWatchedMs + 5000) || isHigherOrNewerTime) {
+      showHandoffAlert(serverMovie.movie_id, serverEp);
+    }
+  }
+
+  function showHandoffAlert(movieId, serverEp) {
+    if (!serverEp) return;
+    const epTitle = serverEp.title || `Tập ${serverEp.episode_number}`;
+    const devPrefix = serverEp.last_device_name ? `${serverEp.last_device_name} • ` : '';
+    const relTime = serverEp.last_watched_at ? ` (${formatRelativeTime(serverEp.last_watched_at)})` : '';
+    state.pendingHandoff = {
+      movieId,
+      episodeId: serverEp.episode_id,
+      episodeTitle: epTitle,
+      timeSec: serverEp.current_time_sec || 0,
+      fromOtherDevice: Boolean(serverEp.last_device_id && serverEp.last_device_id !== getDeviceId())
+    };
+    $('handoffMessage').textContent = `${devPrefix}${epTitle} • Mốc ${formatTime(state.pendingHandoff.timeSec)}${relTime}`;
+    $('handoffBanner').classList.remove('hidden');
+  }
+
+  async function flushOfflineQueueIfAny(silent = true) {
+    if (API.getOfflineQueueCount() === 0 || !navigator.onLine) return;
+    try {
+      const res = await API.flushOfflineQueue();
+      if (res.flushed > 0 && !silent) {
+        showToast(`☁ Đã tự đồng bộ bù ${res.flushed} mốc đã lưu khi mất mạng!`);
+      }
+    } catch (e) {
+      // Retry next time
     }
   }
 
@@ -212,6 +243,8 @@
       renderLibrary();
       return;
     }
+
+    await flushOfflineQueueIfAny(true);
 
     const prevActiveEp = state.activeEpisodeId
       ? { ...state.episodes.find((e) => e.episode_id === state.activeEpisodeId) }
@@ -238,6 +271,7 @@
       renderLibrary();
       if (state.activeMovieId) {
         renderWatchSidebar();
+        renderRecapStrip();
       } else if (!state.hasRestoredHash) {
         restoreFromUrlHash();
       }
@@ -257,14 +291,81 @@
     }
   }
 
+  // [M] Lightweight 45-second Background Heartbeat (zero-lag cross-device updates)
+  async function runBackgroundHeartbeat() {
+    if (document.visibilityState === 'hidden' || !navigator.onLine || !getGasUrl()) return;
+    if (!$('pinGate').classList.contains('hidden')) return;
+    try {
+      const res = await API.heartbeat(state.activeMovieId || '');
+      const hb = res.data || {};
+
+      // [N] Update globally latest movie/episode for Hero Spotlight if changed on another device
+      if (hb.latestMovie) {
+        const mIdx = state.movies.findIndex((m) => m.movie_id === hb.latestMovie.movie_id);
+        if (mIdx >= 0) {
+          const prevLast = state.movies[mIdx].last_watched_at || '';
+          state.movies[mIdx] = hb.latestMovie;
+          if (hb.latestEpisode) {
+            const eIdx = state.episodes.findIndex((e) => e.episode_id === hb.latestEpisode.episode_id);
+            if (eIdx >= 0) state.episodes[eIdx] = hb.latestEpisode;
+          }
+          if (!state.activeMovieId && hb.latestMovie.last_watched_at !== prevLast) {
+            API.saveCache(state);
+            renderHeroSpotlight();
+            renderContinueWatching();
+          }
+        }
+      }
+
+      // Check if another device moved ahead on the movie currently open on this screen
+      if (state.activeMovieId && hb.activeEpisode) {
+        const serverEp = hb.activeEpisode;
+        const localSec = player ? player.currentSec : 0;
+        const fromOther = serverEp.last_device_id && serverEp.last_device_id !== getDeviceId();
+        const isDiffEp = serverEp.episode_id !== state.activeEpisodeId;
+        const isAhead = (serverEp.current_time_sec || 0) > localSec + 12;
+
+        if (fromOther && (isDiffEp || isAhead)) {
+          const eIdx = state.episodes.findIndex((e) => e.episode_id === serverEp.episode_id);
+          if (eIdx >= 0) state.episodes[eIdx] = serverEp;
+          if (hb.activeMovie) {
+            const mIdx = state.movies.findIndex((m) => m.movie_id === hb.activeMovie.movie_id);
+            if (mIdx >= 0) state.movies[mIdx] = hb.activeMovie;
+          }
+          API.saveCache(state);
+          renderWatchSidebar();
+          showHandoffAlert(state.activeMovieId, serverEp);
+        }
+      }
+    } catch (e) {
+      // Silently ignore transient heartbeat errors
+    }
+  }
+
+  function startBackgroundHeartbeat() {
+    if (state.heartbeatInterval) clearInterval(state.heartbeatInterval);
+    state.heartbeatInterval = setInterval(runBackgroundHeartbeat, DEFAULTS.HEARTBEAT_INTERVAL_MS);
+  }
+
   function restoreFromUrlHash() {
     state.hasRestoredHash = true;
     const hash = window.location.hash || '';
-    const match = hash.match(/^#watch\/([^/]+)(?:\/([^/]+))?$/);
+    // Support #watch/<movieId>/<epId>?t=<sec>&from=<device> (QR Handoff link [J])
+    const match = hash.match(/^#watch\/([^/?]+)(?:\/([^/?]+))?(?:\?(.*))?$/);
     if (match && match[1]) {
       const mov = state.movies.find((m) => m.movie_id === match[1]);
       if (mov) {
-        openMovie(match[1], match[2] || null);
+        let overrideSec = null;
+        let fromHandoff = false;
+        if (match[3]) {
+          const qp = new URLSearchParams(match[3]);
+          const tVal = Number(qp.get('t'));
+          if (!isNaN(tVal) && tVal > 0) {
+            overrideSec = Math.floor(tVal);
+            fromHandoff = true;
+          }
+        }
+        openMovie(match[1], match[2] || null, { overrideSec, fromOtherDevice: fromHandoff });
       }
     }
   }
@@ -274,9 +375,91 @@
   // =========================================================================
 
   function renderLibrary() {
+    renderHeroSpotlight();
     renderContinueWatching();
     renderTagFilterBar();
     renderMovieGrid();
+    renderMiniResumeBar();
+  }
+
+  // [A] & [N] Netflix-style Hero Spotlight for the globally latest watched movie
+  function renderHeroSpotlight() {
+    const heroEl = $('heroSpotlight');
+    if (!heroEl) return;
+
+    const candidates = state.movies
+      .filter((m) => m.last_watched_at || m.status === 'watching')
+      .sort((a, b) => new Date(b.last_watched_at || b.created_at || 0) - new Date(a.last_watched_at || a.created_at || 0));
+
+    const movie = candidates[0];
+    if (!movie) {
+      heroEl.classList.add('hidden');
+      return;
+    }
+
+    const eps = getEpisodesForMovie(movie.movie_id);
+    const curEp = eps.find((e) => e.episode_id === movie.current_episode_id) || eps[0];
+    if (!curEp) {
+      heroEl.classList.add('hidden');
+      return;
+    }
+
+    const curSec = curEp.current_time_sec || 0;
+    const durSec = curEp.duration_sec || 0;
+    const pct = durSec > 0 ? Math.min(100, Math.round((curSec / durSec) * 100)) : curSec > 0 ? 35 : 4;
+    const devLabel = curEp.last_device_name
+      ? `Vừa xem trên ${curEp.last_device_name}${curEp.last_watched_at ? ' • ' + formatRelativeTime(curEp.last_watched_at) : ''}`
+      : 'Đang xem gần nhất';
+    const epTitle = curEp.title || `Tập ${curEp.episode_number}`;
+    const timeStr = durSec > 0
+      ? `${epTitle} • ${formatTime(curSec)} / ${formatTime(durSec)} (${pct}%)`
+      : `${epTitle} • Mốc ${formatTime(curSec)}`;
+
+    const bgStyle = movie.poster_url
+      ? `background-image: url('${escapeHtml(movie.poster_url)}')`
+      : `background: ${hashGradient(movie.title)}`;
+
+    heroEl.classList.remove('hidden');
+    heroEl.innerHTML = `
+      <div class="hero-bg" style="${bgStyle}"></div>
+      <div class="hero-scrim"></div>
+      <div class="hero-content">
+        <div class="hero-left">
+          <div class="hero-kicker">🔄 ${escapeHtml(devLabel)}</div>
+          <h2 class="hero-title">${escapeHtml(movie.title)}</h2>
+          <div class="hero-meta-line">${escapeHtml(timeStr)}</div>
+          ${curEp.recap_note ? `<div class="hero-recap">💬 ${escapeHtml(curEp.recap_note)}</div>` : ''}
+          <div class="hero-progress-wrap">
+            <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button type="button" class="btn-hero-play" data-open-movie="${escapeHtml(movie.movie_id)}">
+            ▶ Xem tiếp ngay
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  // [H] Mini Floating Resume Pill
+  function renderMiniResumeBar() {
+    const bar = $('miniResumeBar');
+    if (!bar) return;
+    if (state.activeMovieId || !state.lastSessionWatch) {
+      bar.classList.add('hidden');
+      return;
+    }
+    const { movieId, episodeId } = state.lastSessionWatch;
+    const mov = state.movies.find((m) => m.movie_id === movieId);
+    const ep = state.episodes.find((e) => e.episode_id === episodeId);
+    if (!mov || !ep) {
+      bar.classList.add('hidden');
+      return;
+    }
+    $('miniResumeTitle').textContent = mov.title;
+    $('miniResumeSub').textContent = `${ep.title || 'Tập ' + ep.episode_number} • ${formatTime(ep.current_time_sec)}`;
+    bar.classList.remove('hidden');
   }
 
   function renderTagFilterBar() {
@@ -329,7 +512,8 @@
         const eps = getEpisodesForMovie(movie.movie_id);
         const curEp = eps.find((e) => e.episode_id === movie.current_episode_id) || eps[0];
         const epLabel = curEp
-          ? `${curEp.title || 'Tập ' + curEp.episode_number} • ${formatTime(curEp.current_time_sec)}`
+          ? `${curEp.title || 'Tập ' + curEp.episode_number} • ${formatTime(curEp.current_time_sec)}` +
+            (curEp.last_device_name ? ` • ${curEp.last_device_name}` : '')
           : 'Chưa có tập';
         const pct =
           curEp && curEp.duration_sec > 0
@@ -426,14 +610,22 @@
           ? `background-image: linear-gradient(to top, rgba(11,12,14,0.85), transparent 55%), url('${escapeHtml(movie.poster_url)}')`
           : `background: ${hashGradient(movie.title)}`;
 
+        const cardPct =
+          curEp && curEp.duration_sec > 0
+            ? Math.min(100, Math.round((curEp.current_time_sec / curEp.duration_sec) * 100))
+            : curEp && curEp.current_time_sec > 0
+              ? 30
+              : 0;
+
         return `
           <article class="movie-card" data-open-movie="${escapeHtml(movie.movie_id)}">
             <div class="movie-poster" style="${posterStyle}">
               ${!movie.poster_url ? `<div class="poster-monogram">${escapeHtml(getMonogram(movie.title))}</div>` : ''}
+              <button type="button" class="card-fav-btn ${movie.is_favorite ? 'is-fav' : ''}" data-toggle-fav="${escapeHtml(movie.movie_id)}" title="Yêu thích">★</button>
               <div class="poster-badges">
                 <span class="badge">${escapeHtml(typeBadge)}</span>
-                ${movie.is_favorite ? '<span class="badge badge-fav">★</span>' : ''}
               </div>
+              ${cardPct > 0 ? `<div class="card-progress-bar"><span style="width:${cardPct}%"></span></div>` : ''}
             </div>
             <div class="movie-body">
               <h3 class="movie-title">${escapeHtml(movie.title)}</h3>
@@ -453,7 +645,7 @@
   // WATCH VIEW & HYBRID PLAYER INTEGRATION
   // =========================================================================
 
-  function openMovie(movieId, specificEpisodeId = null) {
+  function openMovie(movieId, specificEpisodeId = null, options = {}) {
     const movie = state.movies.find((m) => m.movie_id === movieId);
     if (!movie) return;
 
@@ -468,12 +660,14 @@
     state.activeEpisodeId = targetEp ? targetEp.episode_id : null;
     state.pendingHandoff = null;
     $('handoffBanner').classList.add('hidden');
+    $('miniResumeBar').classList.add('hidden');
     updateWatchHash();
 
     $('viewLibrary').classList.add('hidden');
     $('viewWatch').classList.remove('hidden');
     $('searchWrap').classList.add('hidden');
     $('watchLayout').classList.toggle('cinema-expanded', state.cinemaMode);
+    setLightsOff(false);
 
     $('watchMovieTitle').textContent = movie.title;
     if (movie.notes) {
@@ -484,8 +678,63 @@
     }
 
     window.scrollTo({ top: 0, behavior: 'instant' });
-    loadActiveEpisode();
+    loadActiveEpisode(options);
     renderWatchSidebar();
+  }
+
+  function setLightsOff(on) {
+    state.lightsOff = Boolean(on);
+    document.body.classList.toggle('lights-off', state.lightsOff);
+    $('lightsOffOverlay').classList.toggle('hidden', !state.lightsOff);
+    const btn = $('btnLightsOff');
+    if (btn) btn.textContent = state.lightsOff ? '☀ Bật đèn' : '💡 Tắt đèn';
+  }
+
+  function renderRecapStrip() {
+    const ep = state.episodes.find((e) => e.episode_id === state.activeEpisodeId);
+    const el = $('recapDisplayText');
+    if (!el) return;
+    if (ep && ep.recap_note) {
+      el.textContent = `💬 Nhắc mạch: ${ep.recap_note}`;
+      el.classList.add('has-note');
+    } else {
+      el.textContent = '💬 Thêm ghi chú ngắn để nhớ mạch truyện lần sau xem tiếp...';
+      el.classList.remove('has-note');
+    }
+  }
+
+  async function saveRecapNoteForActiveEpisode(noteText) {
+    const ep = state.episodes.find((e) => e.episode_id === state.activeEpisodeId);
+    if (!ep) return;
+    const clean = String(noteText || '').trim();
+    ep.recap_note = clean;
+    renderRecapStrip();
+    API.saveCache(state);
+    try {
+      await API.updateEpisode({ episode_id: ep.episode_id, recap_note: clean });
+      showToast(clean ? '💬 Đã lưu ghi chú mạch truyện!' : 'Đã xóa ghi chú mạch truyện.');
+    } catch (err) {
+      showToast('Lưu tạm ghi chú local (lỗi mạng).');
+    }
+  }
+
+  function openHandoffQrModal() {
+    if (!state.activeMovieId || !state.activeEpisodeId || !player) return;
+    const mov = state.movies.find((m) => m.movie_id === state.activeMovieId);
+    const ep = state.episodes.find((e) => e.episode_id === state.activeEpisodeId);
+    if (!mov || !ep) return;
+
+    player.pauseAndPush();
+    const sec = player.currentSec || ep.current_time_sec || 0;
+    const epTitle = ep.title || `Tập ${ep.episode_number}`;
+    const baseUrl = window.location.origin + window.location.pathname;
+    const handoffUrl = `${baseUrl}#watch/${encodeURIComponent(mov.movie_id)}/${encodeURIComponent(ep.episode_id)}?t=${sec}`;
+    state.lastHandoffUrl = handoffUrl;
+
+    $('handoffQrSubtitle').textContent = `${mov.title} • ${epTitle} • ${formatTime(sec)}`;
+    $('handoffQrImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=${encodeURIComponent(handoffUrl)}`;
+    $('handoffRecapInput').value = ep.recap_note || '';
+    $('modalHandoffQr').classList.remove('hidden');
   }
 
   function updateWatchHash() {
@@ -552,6 +801,13 @@
   function closeWatchView() {
     clearSleepTimer(true);
     closeAllDropdowns();
+    setLightsOff(false);
+    if (state.activeMovieId && state.activeEpisodeId) {
+      state.lastSessionWatch = {
+        movieId: state.activeMovieId,
+        episodeId: state.activeEpisodeId
+      };
+    }
     if (player) {
       player.destroy();
     }
@@ -616,7 +872,7 @@
     });
   }
 
-  function loadActiveEpisode() {
+  function loadActiveEpisode(options = {}) {
     initPlayerIfNeeded();
     const eps = getEpisodesForMovie(state.activeMovieId);
     const ep = eps.find((e) => e.episode_id === state.activeEpisodeId);
@@ -626,12 +882,30 @@
       $('fbPlayerHost').innerHTML =
         '<div style="color:#a1a7b3;text-align:center;padding:24px;">Chưa có link video cho phim này.</div>';
       $('btnOpenFbExternal').href = '#';
+      renderRecapStrip();
       return;
     }
 
+    // [K] Smart Rewind -5s when resuming from another device or Handoff link
+    const rawSavedSec =
+      options.overrideSec !== undefined && options.overrideSec !== null
+        ? Math.max(options.overrideSec, ep.current_time_sec || 0)
+        : (ep.current_time_sec || 0);
+    const isFromOtherDevice =
+      Boolean(options.fromOtherDevice) ||
+      Boolean(ep.last_device_id && ep.last_device_id !== getDeviceId());
+
+    let startSec = rawSavedSec;
+    let didRewind = false;
+    if (isFromOtherDevice && getSmartRewind() && rawSavedSec > 12) {
+      startSec = Math.max(0, rawSavedSec - DEFAULTS.SMART_REWIND_SEC);
+      didRewind = true;
+    }
+
     const idx = eps.findIndex((e) => e.episode_id === ep.episode_id);
-    $('watchEpSubtitle').textContent = `${ep.title || 'Tập ' + ep.episode_number} • Mốc đã lưu: ${formatTime(ep.current_time_sec)}`;
-    $('manualTimeInput').value = formatTime(ep.current_time_sec);
+    const devSuffix = ep.last_device_name ? ` • ${ep.last_device_name}` : '';
+    $('watchEpSubtitle').textContent = `${ep.title || 'Tập ' + ep.episode_number} • Mốc: ${formatTime(startSec)}${devSuffix}`;
+    $('manualTimeInput').value = formatTime(startSec);
     $('btnOpenFbExternal').href = ep.raw_url || ep.canonical_url || '#';
 
     $('btnPrevEp').disabled = idx <= 0;
@@ -640,16 +914,18 @@
     $('btnToggleEpDone').textContent = ep.is_completed ? '✓ Đã xem xong' : '✓ Đánh dấu xong';
     $('syncSaveState').textContent = 'Đã đồng bộ';
     updateWatchHash();
+    renderRecapStrip();
 
-    if (ep.current_time_sec > 10) {
+    if (startSec > 10) {
+      const rewindNote = didRewind ? ' (đã lùi 5s bắt nhịp thoại)' : '';
       $('resumeBannerText').textContent =
-        `⏱ Lần trước bạn xem tới ${formatTime(ep.current_time_sec)} — Nếu video chưa tự tua, hãy kéo thanh tua tới mốc này rồi bấm ▶ Đếm giờ.`;
+        `⏱ Tiếp tục từ ${formatTime(startSec)}${rewindNote} — Nếu video chưa tự tua, kéo thanh tua tới mốc này rồi bấm ▶ Đếm giờ.`;
       $('resumeBanner').classList.remove('hidden');
     } else {
       $('resumeBanner').classList.add('hidden');
     }
 
-    player.loadEpisode(ep);
+    player.loadEpisode(ep, startSec);
   }
 
   async function handleSyncProgress(payload) {
@@ -692,13 +968,23 @@
       }
       API.saveCache(state);
       setSyncDot('online');
+
+      // [L] Smart Session Guard: if another device already moved further ahead, show Handoff instead of overwriting!
+      if (res.data && res.data.conflictResolved === 'other_device_ahead' && res.data.episode) {
+        $('syncSaveState').textContent = `Máy khác đang ở ${formatTime(res.data.episode.current_time_sec)}`;
+        showHandoffAlert(state.activeMovieId, res.data.episode);
+        return;
+      }
+
       $('syncSaveState').textContent = `Đã lưu ${formatTime(payload.current_time_sec)} lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
       if (payload.reason === 'pause') {
         showToast(`⏸ Đã tự động chốt mốc ${formatTime(payload.current_time_sec)}`, 2200);
       }
     } catch (err) {
+      // [G] Offline Sync Queue: save locally and auto-flush when connection returns
+      API.enqueueOfflineSync(payload);
       setSyncDot('offline');
-      $('syncSaveState').textContent = 'Lưu tạm local (lỗi mạng)';
+      $('syncSaveState').textContent = `Chờ có mạng (${API.getOfflineQueueCount()} mốc)`;
     }
   }
 
@@ -1219,6 +1505,8 @@
   function openSettingsModal() {
     $('sGasUrl').value = getGasUrl();
     $('sFbAppId').value = getFbAppId();
+    $('sDeviceName').value = getDeviceName();
+    $('sSmartRewind').checked = getSmartRewind();
     $('sPin').value = getPin();
     $('sNewPin').value = '';
     $('settingsStatus').textContent = '';
@@ -1283,6 +1571,8 @@
     e.preventDefault();
     setGasUrl($('sGasUrl').value.trim());
     setFbAppId($('sFbAppId').value.trim());
+    setDeviceName($('sDeviceName').value.trim());
+    setSmartRewind($('sSmartRewind').checked);
     setPin($('sPin').value.trim());
     $('modalSettings').classList.add('hidden');
     showToast('Đã lưu cài đặt. Đang đồng bộ...');
@@ -1374,21 +1664,43 @@
       renderMovieGrid();
     });
 
+    // [F] Random Movie Picker ("Xem gì hôm nay?")
+    $('btnRandomMovie').addEventListener('click', () => {
+      const pool = state.movies.filter((m) => {
+        if (state.filterStatus === 'favorite') return Boolean(m.is_favorite);
+        if (state.filterStatus !== 'all') return m.status === state.filterStatus;
+        return m.status !== 'completed';
+      });
+      const list = pool.length > 0 ? pool : state.movies;
+      if (list.length === 0) {
+        showToast('Thư viện chưa có phim nào để chọn ngẫu nhiên.');
+        return;
+      }
+      const picked = list[Math.floor(Math.random() * list.length)];
+      showToast(`🎲 Hôm nay xem: ${picked.title}!`);
+      openMovie(picked.movie_id);
+    });
+
     // Handoff & Resume banners
     $('btnApplyHandoff').addEventListener('click', () => {
       if (!state.pendingHandoff) return;
-      const { episodeId, timeSec, episodeTitle } = state.pendingHandoff;
+      const { episodeId, timeSec, episodeTitle, fromOtherDevice } = state.pendingHandoff;
       $('handoffBanner').classList.add('hidden');
       state.pendingHandoff = null;
 
+      let targetSec = timeSec;
+      if (fromOtherDevice && getSmartRewind() && targetSec > 12) {
+        targetSec = Math.max(0, targetSec - DEFAULTS.SMART_REWIND_SEC);
+      }
+
       if (episodeId !== state.activeEpisodeId) {
         state.activeEpisodeId = episodeId;
-        loadActiveEpisode();
+        loadActiveEpisode({ overrideSec: targetSec, fromOtherDevice: false });
         renderWatchSidebar();
       } else if (player) {
-        player.setTime(timeSec, false);
+        player.setTime(targetSec, false);
       }
-      showToast(`Đã đồng bộ sang ${episodeTitle} • ${formatTime(timeSec)}`);
+      showToast(`Đã đồng bộ sang ${episodeTitle} • ${formatTime(targetSec)}`);
     });
 
     $('btnDismissHandoff').addEventListener('click', () => {
@@ -1400,8 +1712,26 @@
       $('resumeBanner').classList.add('hidden');
     });
 
-    // Open movie cards (Continue Watching & Library Grid)
-    document.addEventListener('click', (e) => {
+    // Open movie cards, 1-tap Favorite toggle [E], and modal closes
+    document.addEventListener('click', async (e) => {
+      const favBtn = e.target.closest('[data-toggle-fav]');
+      if (favBtn) {
+        e.stopPropagation();
+        const mid = favBtn.dataset.toggleFav;
+        const mov = state.movies.find((m) => m.movie_id === mid);
+        if (!mov) return;
+        mov.is_favorite = !mov.is_favorite;
+        favBtn.classList.toggle('is-fav', mov.is_favorite);
+        API.saveCache(state);
+        try {
+          await API.saveMovie({ movie_id: mov.movie_id, is_favorite: mov.is_favorite });
+          showToast(mov.is_favorite ? `★ Đã thêm "${mov.title}" vào Yêu thích` : `Đã bỏ Yêu thích "${mov.title}"`);
+        } catch (err) {
+          showToast('Lỗi cập nhật Yêu thích.');
+        }
+        return;
+      }
+
       const card = e.target.closest('[data-open-movie]');
       if (card) {
         openMovie(card.dataset.openMovie);
@@ -1416,6 +1746,86 @@
 
       if (!e.target.closest('.dropdown-wrap')) {
         closeAllDropdowns();
+      }
+    });
+
+    // [C] Mobile Bottom Navigation Bar
+    $('mobileBottomNav').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-bnav]');
+      if (!btn) return;
+      const nav = btn.dataset.bnav;
+
+      if (nav === 'add') {
+        openMovieModal(null);
+        return;
+      }
+      if (nav === 'excel') {
+        openImportExcelModal();
+        return;
+      }
+      if (nav === 'settings') {
+        openSettingsModal();
+        return;
+      }
+
+      document.querySelectorAll('#mobileBottomNav .bnav-item').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+
+      if (state.activeMovieId) {
+        closeWatchView();
+      }
+      if (nav === 'watching') {
+        state.filterStatus = 'watching';
+        document.querySelectorAll('#statusPills .pill').forEach((p) => {
+          p.classList.toggle('active', p.dataset.status === 'watching');
+        });
+        renderMovieGrid();
+      } else if (nav === 'home') {
+        state.filterStatus = 'all';
+        document.querySelectorAll('#statusPills .pill').forEach((p) => {
+          p.classList.toggle('active', p.dataset.status === 'all');
+        });
+        renderMovieGrid();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    });
+
+    // [H] Mini Resume Pill actions
+    $('btnMiniResumePlay').addEventListener('click', () => {
+      if (state.lastSessionWatch) {
+        openMovie(state.lastSessionWatch.movieId, state.lastSessionWatch.episodeId);
+      }
+    });
+    $('btnMiniResumeClose').addEventListener('click', () => {
+      state.lastSessionWatch = null;
+      $('miniResumeBar').classList.add('hidden');
+    });
+
+    // [B] Lights Off toggle & overlay dismiss
+    $('btnLightsOff').addEventListener('click', () => setLightsOff(!state.lightsOff));
+    $('lightsOffOverlay').addEventListener('click', () => setLightsOff(false));
+
+    // [D] Quick Recap Note edit
+    $('btnEditRecap').addEventListener('click', () => {
+      const ep = state.episodes.find((e) => e.episode_id === state.activeEpisodeId);
+      if (!ep) return;
+      const next = prompt('Ghi chú ngắn mạch truyện (hiển thị trên mọi thiết bị):', ep.recap_note || '');
+      if (next !== null) {
+        saveRecapNoteForActiveEpisode(next);
+      }
+    });
+
+    // [J] Handoff QR modal actions
+    $('btnSaveHandoffRecap').addEventListener('click', () => {
+      saveRecapNoteForActiveEpisode($('handoffRecapInput').value);
+    });
+    $('btnCopyHandoffLink').addEventListener('click', async () => {
+      if (!state.lastHandoffUrl) return;
+      try {
+        await navigator.clipboard.writeText(state.lastHandoffUrl);
+        showToast('📋 Đã copy link Handoff! Dán vào Zalo/Messenger để mở ngay trên máy kia.');
+      } catch (err) {
+        prompt('Copy link Handoff:', state.lastHandoffUrl);
       }
     });
 
@@ -1507,10 +1917,7 @@
       }
     });
     $('btnSyncNow').addEventListener('click', () => {
-      if (player) {
-        player.pauseAndPush();
-        showToast(`✅ Đã đẩy mốc ${formatTime(player.currentSec)} lên mây — Sẵn sàng mở tiếp trên thiết bị kia!`, 3200);
-      }
+      openHandoffQrModal();
     });
     $('btnSwitchIframe').addEventListener('click', () => {
       if (player) {
@@ -1782,6 +2189,11 @@
     };
     document.addEventListener('visibilitychange', triggerAutoPull);
     window.addEventListener('focus', triggerAutoPull);
+    // [G] Auto-flush Offline Sync Queue when internet returns
+    window.addEventListener('online', () => {
+      flushOfflineQueueIfAny(false);
+      syncFromServer(false);
+    });
 
     // PC Keyboard Shortcuts in Watch View
     document.addEventListener('keydown', (e) => {
@@ -1803,6 +2215,9 @@
       } else if (e.key === 's' || e.key === 'S') {
         e.preventDefault();
         $('btnSyncNow').click();
+      } else if (e.key === 'd' || e.key === 'D') {
+        e.preventDefault();
+        setLightsOff(!state.lightsOff);
       } else if (e.key === 'b' || e.key === 'B') {
         e.preventDefault();
         $('btnAddBookmark').click();
@@ -1812,8 +2227,9 @@
       } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         $('btnMobileFullscreen').click();
-      } else if (e.key === 'Escape' && $('playerStage').classList.contains('is-fullscreen')) {
-        $('btnExitFullscreen').click();
+      } else if (e.key === 'Escape') {
+        if (state.lightsOff) setLightsOff(false);
+        if ($('playerStage').classList.contains('is-fullscreen')) $('btnExitFullscreen').click();
       } else if (e.key === 'p' || e.key === 'P') {
         e.preventDefault();
         $('btnPrevEp').click();
@@ -1839,5 +2255,6 @@
     registerServiceWorker();
     hydrateFromCache();
     syncFromServer(false);
+    startBackgroundHeartbeat();
   });
 })();

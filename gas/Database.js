@@ -27,7 +27,10 @@ var SHEET_SCHEMAS = {
     'current_time_sec',
     'duration_sec',
     'is_completed',
-    'last_watched_at'
+    'last_watched_at',
+    'last_device_id',
+    'last_device_name',
+    'recap_note'
   ],
   Bookmarks: [
     'bookmark_id',
@@ -93,6 +96,19 @@ function initDatabase() {
     } else if (sheet.getLastRow() === 0) {
       sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
       sheet.setFrozenRows(1);
+    } else {
+      // Auto-migrate schema: append any newly introduced columns without losing existing rows
+      var currentLastCol = sheet.getLastColumn();
+      var existingHeaders = currentLastCol > 0
+        ? sheet.getRange(1, 1, 1, currentLastCol).getValues()[0].map(function(h) { return String(h || '').trim(); })
+        : [];
+      for (var hIdx = 0; hIdx < headers.length; hIdx++) {
+        if (existingHeaders.indexOf(headers[hIdx]) === -1) {
+          var nextCol = existingHeaders.length + 1;
+          sheet.getRange(1, nextCol).setValue(headers[hIdx]);
+          existingHeaders.push(headers[hIdx]);
+        }
+      }
     }
   });
 
@@ -327,7 +343,10 @@ function appendEpisodesInternal(movieId, linksArray, isSingleMovie) {
       current_time_sec: 0,
       duration_sec: 0,
       is_completed: false,
-      last_watched_at: ''
+      last_watched_at: '',
+      last_device_id: '',
+      last_device_name: '',
+      recap_note: ''
     };
 
     added.push(epObj);
@@ -389,6 +408,7 @@ function dbUpdateEpisode(payload) {
     if (payload.title !== undefined) ep.title = String(payload.title).trim();
     if (payload.episode_number !== undefined) ep.episode_number = parseNumber(payload.episode_number, ep.episode_number);
     if (payload.is_completed !== undefined) ep.is_completed = parseBoolean(payload.is_completed);
+    if (payload.recap_note !== undefined) ep.recap_note = String(payload.recap_note).trim();
     if (payload.raw_url !== undefined && String(payload.raw_url).trim() !== String(ep.raw_url)) {
       ep.raw_url = String(payload.raw_url).trim();
       ep.canonical_url = resolveFacebookVideoUrl(ep.raw_url).canonicalUrl;
@@ -421,6 +441,10 @@ function dbSyncProgress(payload) {
 
     var incomingSec = Math.max(0, Math.floor(parseNumber(payload.current_time_sec, ep.current_time_sec)));
     var savedSec = Math.max(0, Math.floor(parseNumber(ep.current_time_sec, 0)));
+    var incomingDeviceId = String(payload.device_id || '').trim();
+    var incomingDeviceName = String(payload.device_name || '').trim();
+    var savedDeviceId = String(ep.last_device_id || '').trim();
+    var isManualEdit = payload.reason === 'manual';
 
     // Guard 1: Never accidentally reset a saved timestamp back to 00:00 unless explicitly requested
     if (incomingSec === 0 && savedSec > 0 && !payload.allow_zero) {
@@ -430,11 +454,28 @@ function dbSyncProgress(payload) {
       };
     }
 
-    // Guard 2: Prioritize the highest / latest valid progress across devices unless manually forced lower
-    if (!payload.force && serverTime > 0 && clientTime > 0 && serverTime > clientTime + 5000 && savedSec >= incomingSec) {
+    // Guard 2 (Smart Session Guard): If a forgotten old tab on another device tries to overwrite
+    // a higher progress from the latest active device (and it's not a manual edit), block it and return newer state!
+    if (
+      !isManualEdit &&
+      savedDeviceId &&
+      incomingDeviceId &&
+      incomingDeviceId !== savedDeviceId &&
+      savedSec > incomingSec + 5
+    ) {
       return {
         episode: ep,
-        conflictResolved: 'server_newer_higher'
+        conflictResolved: 'other_device_ahead',
+        serverTime: now
+      };
+    }
+
+    // Guard 3: Prioritize the highest / latest valid progress across devices unless manually forced
+    if (!payload.force && !isManualEdit && serverTime > 0 && clientTime > 0 && serverTime > clientTime + 5000 && savedSec >= incomingSec) {
+      return {
+        episode: ep,
+        conflictResolved: 'server_newer_higher',
+        serverTime: now
       };
     }
 
@@ -448,6 +489,9 @@ function dbSyncProgress(payload) {
       ep.is_completed = true;
     }
     ep.last_watched_at = now;
+    if (incomingDeviceId) ep.last_device_id = incomingDeviceId;
+    if (incomingDeviceName) ep.last_device_name = incomingDeviceName;
+    if (payload.recap_note !== undefined) ep.recap_note = String(payload.recap_note).trim();
 
     epSheet.getRange(rowIndex, 1, 1, SHEET_SCHEMAS.Episodes.length).setValues([objectToRow('Episodes', ep)]);
 
@@ -666,7 +710,10 @@ function dbImportBatch(payload) {
           current_time_sec: 0,
           duration_sec: 0,
           is_completed: false,
-          last_watched_at: ''
+          last_watched_at: '',
+          last_device_id: '',
+          last_device_name: '',
+          recap_note: ''
         };
 
         movieAddedEps.push(epObj);
@@ -738,6 +785,66 @@ function dbImportBatch(payload) {
       bootstrap: dbGetBootstrap()
     };
   });
+}
+
+/**
+ * Lightweight heartbeat payload for zero-lag cross-device sync (45s polling).
+ * Returns the globally most recently watched movie/episode plus the currently viewed movie's latest episode.
+ */
+function dbGetHeartbeat(payload) {
+  initDatabase();
+  var movies = readTable('Movies');
+  var episodes = readTable('Episodes');
+
+  var latestMovie = null;
+  var latestMovieTime = 0;
+  for (var i = 0; i < movies.length; i++) {
+    var m = movies[i];
+    if (!m.last_watched_at) continue;
+    var t = new Date(m.last_watched_at).getTime();
+    if (t > latestMovieTime) {
+      latestMovieTime = t;
+      latestMovie = m;
+    }
+  }
+
+  var latestEpisode = null;
+  if (latestMovie) {
+    for (var j = 0; j < episodes.length; j++) {
+      if (episodes[j].episode_id === latestMovie.current_episode_id) {
+        latestEpisode = episodes[j];
+        break;
+      }
+    }
+  }
+
+  var activeMovie = null;
+  var activeEpisode = null;
+  var activeMovieId = payload && payload.active_movie_id ? String(payload.active_movie_id) : '';
+  if (activeMovieId) {
+    for (var k = 0; k < movies.length; k++) {
+      if (movies[k].movie_id === activeMovieId) {
+        activeMovie = movies[k];
+        break;
+      }
+    }
+    if (activeMovie && activeMovie.current_episode_id) {
+      for (var n = 0; n < episodes.length; n++) {
+        if (episodes[n].episode_id === activeMovie.current_episode_id) {
+          activeEpisode = episodes[n];
+          break;
+        }
+      }
+    }
+  }
+
+  return {
+    latestMovie: latestMovie,
+    latestEpisode: latestEpisode,
+    activeMovie: activeMovie,
+    activeEpisode: activeEpisode,
+    serverTime: nowIso()
+  };
 }
 
 /**

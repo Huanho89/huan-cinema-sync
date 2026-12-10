@@ -174,6 +174,11 @@ function doPost(e) {
         return jsonResponse({ ok: true, data: imported });
       }
 
+      case 'heartbeat': {
+        var hb = dbGetHeartbeat(payload);
+        return jsonResponse({ ok: true, data: hb });
+      }
+
       default:
         return jsonResponse({ ok: false, error: 'UNKNOWN_ACTION', message: 'Action không hợp lệ: ' + action });
     }

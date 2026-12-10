@@ -4,6 +4,31 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.0.0] - 2026-12-10
+
+### Added
+- Ra mắt **Huan Cinema Sync v2.0** — Trọn gói 14 nâng cấp UX/UI & Chuyển đổi Đa thiết bị Thông minh (`A → N`):
+  - **UI/UX Rạp Chiếu (`A, B, C, E, H`):**
+    - **[A] Hero Banner "Đang Cày Dở" chuẩn Netflix** ở đầu Trang chủ (nền ảnh bìa blur nghệ thuật, thanh tiến độ, tên thiết bị vừa xem, ghi chú mạch truyện & nút **`▶ Xem tiếp ngay`** 1 chạm).
+    - **[B] Chế độ Tắt Đèn Rạp Phim (`💡 Tắt đèn` / phím `D`)** làm tối 90% xung quanh video, giảm mỏi mắt khi xem đêm.
+    - **[C] Thanh điều hướng đáy (Bottom Tab Bar)** chuẩn App Native trên Mobile/Tablet để thao tác 1 ngón cái.
+    - **[E] Thẻ phim thông minh** có thanh tiến độ ngay chân ảnh bìa + nút **★ Yêu thích 1 chạm** trực tiếp trên thẻ.
+    - **[H] Mini Floating Resume Pill** khi quay về Thư viện, giúp nhảy lại tập vừa xem trong 1 chạm.
+  - **Sáng tạo cho cày phim bộ (`D, F`):**
+    - **[D] Nhắc mạch truyện (Quick Recap Note):** Lưu 1 dòng ngắn gắn với tập đang xem trên Google Sheets, hiển thị trên cả Hero Banner và màn hình Xem phim ở mọi thiết bị.
+    - **[F] Nút `🎲 Xem gì?` (Random Picker)** chọn ngẫu nhiên 1 phim trong danh sách hiện tại.
+  - **Chuyển đổi Đa thiết bị Mượt tuyệt đối (`G, I, J, K, L, M, N`):**
+    - **[G] Offline Sync Queue:** Tự xếp hàng mốc đã xem khi mất mạng tạm thời và tự đồng bộ bù lên Google Sheets ngay khi có mạng lại (`online`).
+    - **[I] Nhận diện thiết bị (`💻 PC` / `📲 Tablet` / `📱 Điện thoại`):** Tự phát hiện & cho đổi tên trong Cài đặt, hiển thị rõ thiết bị vừa xem gần nhất.
+    - **[J] Chuyển máy 1 chạm bằng Mã QR & Link Handoff (`#watch/...?t=...`):** Bấm `☁ Đẩy máy khác` tự Pause + chốt mốc + hiện Mã QR quét thẳng bằng camera điện thoại & nút Copy Link.
+    - **[K] Smart Rewind `-5s`:** Tự lùi nhẹ 5 giây khi chuyển sang thiết bị mới để nghe trọn câu thoại (tùy chọn bật/tắt trong Cài đặt).
+    - **[L] Smart Session Guard:** Tự chặn tab cũ quên tắt ghi đè ngược lên mốc cao hơn của thiết bị mới, đồng thời đẩy lại mốc mới nhất về máy cũ.
+    - **[M] Background Heartbeat 45s siêu nhẹ:** Cập nhật Handoff xuyên thiết bị khi mở song song mà không làm khựng video đang phát.
+    - **[N] Hero Banner tự theo bộ phim mới nhất** từ bất kỳ thiết bị nào vừa xem.
+  - **Developer**: Tự động nâng cấp Schema Google Sheets (`Episodes` thêm 3 cột `last_device_id`, `last_device_name`, `recap_note` không mất dữ liệu cũ) và thêm API `heartbeat` trong [Database.js](file:///d:/xem phim link FB/gas/Database.js) & [Code.js](file:///d:/xem phim link FB/gas/Code.js); cập nhật trọn bộ Frontend [index.html](file:///d:/xem phim link FB/docs/index.html), [styles.css](file:///d:/xem phim link FB/docs/css/styles.css), [config.js](file:///d:/xem phim link FB/docs/js/config.js), [api.js](file:///d:/xem phim link FB/docs/js/api.js), [player.js](file:///d:/xem phim link FB/docs/js/player.js), [app.js](file:///d:/xem phim link FB/docs/js/app.js), [sw.js](file:///d:/xem phim link FB/docs/sw.js) (`v2.0`).
+  - **PM**: Đạt chuẩn trải nghiệm đa thiết bị (PC ↔ Tablet ↔ Phone) ngang tầm các nền tảng streaming lớn với chi phí vận hành 0 đồng.
+  - **Người dùng cuối**: Quét QR nhảy thẳng sang đúng giây trên điện thoại, không bao giờ mất mốc khi quên tắt tab máy cũ hay mất mạng, giao diện đẹp chuẩn rạp chiếu trên cả PC lẫn điện thoại.
+
 ## [Unreleased] - 2026-12-10
 
 ### Changed

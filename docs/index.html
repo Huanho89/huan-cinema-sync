@@ -16,6 +16,8 @@
 </head>
 <body>
   <div id="fb-root"></div>
+  <!-- Lights Off Dimmer Overlay [B] -->
+  <div id="lightsOffOverlay" class="lights-off-overlay hidden" aria-hidden="true"></div>
 
   <!-- Top Navigation -->
   <header class="topbar">
@@ -37,14 +39,14 @@
           <span class="sync-dot" id="syncDot"></span>
           <span class="icon-label">Đồng bộ</span>
         </button>
-        <button type="button" class="btn-icon" id="btnImportExcel" title="Nhập hàng loạt phim từ file Excel (.xlsx / .csv)">
+        <button type="button" class="btn-icon hide-mobile" id="btnImportExcel" title="Nhập hàng loạt phim từ file Excel (.xlsx / .csv)">
           <span>📥</span>
           <span class="icon-label">Excel</span>
         </button>
-        <button type="button" class="btn-primary" id="btnAddMovie">
+        <button type="button" class="btn-primary hide-mobile" id="btnAddMovie">
           <span>+ Thêm phim</span>
         </button>
-        <button type="button" class="btn-icon" id="btnSettings" title="Cài đặt kết nối & PIN" aria-label="Cài đặt">
+        <button type="button" class="btn-icon hide-mobile" id="btnSettings" title="Cài đặt kết nối & PIN" aria-label="Cài đặt">
           ⚙
         </button>
       </div>
@@ -64,6 +66,9 @@
   <main class="main-container">
     <!-- VIEW 1: LIBRARY / HOME -->
     <section id="viewLibrary" class="view">
+      <!-- [A] Netflix-style Hero Spotlight Card (Latest Cross-Device Movie) -->
+      <div id="heroSpotlight" class="hero-spotlight hidden"></div>
+
       <!-- Continue Watching Section -->
       <div id="continueSection" class="section-block hidden">
         <div class="section-header">
@@ -83,6 +88,7 @@
           <button type="button" class="pill" data-status="favorite">★ Yêu thích</button>
         </div>
         <div class="sort-wrap">
+          <button type="button" class="btn-ghost-sm" id="btnRandomMovie" title="Chọn ngẫu nhiên 1 phim để xem">🎲 Xem gì?</button>
           <select id="sortSelect" aria-label="Sắp xếp phim">
             <option value="recent">Mới xem gần đây</option>
             <option value="newest">Mới thêm nhất</option>
@@ -115,9 +121,16 @@
           <span id="watchEpSubtitle" class="watch-subtitle">Tập 1</span>
         </div>
         <div class="watch-topbar-right">
+          <button type="button" class="btn-ghost" id="btnLightsOff" title="Làm tối xung quanh rạp phim (Phím D)">💡 Tắt đèn</button>
           <button type="button" class="btn-ghost hide-mobile" id="btnCinemaMode" title="Mở rộng toàn chiều ngang">⛶ Rạp phim</button>
           <button type="button" class="btn-ghost" id="btnEditCurrentMovie">✎ Sửa phim</button>
         </div>
+      </div>
+
+      <!-- [D] Quick Recap Note Strip -->
+      <div id="recapStrip" class="recap-strip">
+        <span id="recapDisplayText" class="recap-text">💬 Thêm ghi chú ngắn để nhớ mạch truyện lần sau xem tiếp...</span>
+        <button type="button" class="btn-ghost-sm" id="btnEditRecap">✎ Ghi nhớ mạch</button>
       </div>
 
       <div class="watch-layout" id="watchLayout">
@@ -212,7 +225,7 @@
             </div>
 
             <div class="shortcuts-hint hide-mobile">
-              Phím tắt PC: <code>←/→</code> ±30s · <code>Space</code> Đếm giờ · <code>S</code> Đẩy tiến độ · <code>F</code> Toàn màn hình · <code>B</code> Lưu mốc · <code>C</code> Rạp phim · <code>P/N</code> Tập trước/sau
+              Phím tắt PC: <code>←/→</code> ±30s · <code>Space</code> Đếm giờ · <code>S</code> Đẩy máy khác · <code>D</code> Tắt đèn · <code>F</code> Toàn màn hình · <code>B</code> Lưu mốc · <code>C</code> Rạp phim · <code>P/N</code> Tập trước/sau
             </div>
           </div>
 
@@ -447,6 +460,36 @@
     </div>
   </div>
 
+  <!-- [J] MODAL: INSTANT HANDOFF QR & LINK -->
+  <div id="modalHandoffQr" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>📲 Chuyển sang máy khác</h3>
+        <button type="button" class="btn-close" data-close-modal="modalHandoffQr">✕</button>
+      </div>
+      <div class="modal-body handoff-modal-body">
+        <div id="handoffQrSubtitle" class="handoff-qr-sub"></div>
+        <div class="qr-box">
+          <img id="handoffQrImg" alt="Mã QR chuyển thiết bị" width="200" height="200">
+        </div>
+        <p class="form-hint" style="text-align:center;margin:0;">Giơ camera điện thoại / máy tính bảng quét mã QR để mở thẳng đúng tập &amp; đúng giây!</p>
+
+        <div class="form-group">
+          <label for="handoffRecapInput">💬 Ghi chú nhanh mạch truyện (tùy chọn)</label>
+          <div class="inline-action">
+            <input type="text" id="handoffRecapInput" placeholder="VD: Vừa vào bí cảnh gặp sư phụ...">
+            <button type="button" class="btn-amber-sm" id="btnSaveHandoffRecap">Lưu</button>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-ghost" id="btnCopyHandoffLink">📋 Copy Link</button>
+          <button type="button" class="btn-primary" data-close-modal="modalHandoffQr">Xong</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: SETTINGS -->
   <div id="modalSettings" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
@@ -464,6 +507,18 @@
         <div class="form-group">
           <label for="sFbAppId">Facebook App ID</label>
           <input type="text" id="sFbAppId" placeholder="2248238362742414">
+        </div>
+
+        <div class="form-group">
+          <label for="sDeviceName">Tên nhận diện thiết bị này</label>
+          <input type="text" id="sDeviceName" placeholder="VD: 💻 PC Văn phòng, 📲 iPad, 📱 iPhone">
+          <small class="form-hint">Hiển thị khi chuyển đổi xem giữa PC, Tablet và Điện thoại.</small>
+        </div>
+
+        <div class="form-check">
+          <label>
+            <input type="checkbox" id="sSmartRewind" checked> Tự lùi 5 giây khi chuyển máy (<code>Smart Rewind -5s</code> để bắt nhịp câu thoại)
+          </label>
         </div>
 
         <div class="form-group">
@@ -514,6 +569,42 @@
       </form>
     </div>
   </div>
+
+  <!-- [H] Mini Floating Resume Pill (when returning to Library) -->
+  <div id="miniResumeBar" class="mini-resume-bar hidden">
+    <div class="mini-resume-info" id="miniResumeInfo">
+      <strong id="miniResumeTitle"></strong>
+      <span id="miniResumeSub"></span>
+    </div>
+    <div class="mini-resume-actions">
+      <button type="button" class="btn-primary-sm" id="btnMiniResumePlay">▶ Quay lại</button>
+      <button type="button" class="btn-close" id="btnMiniResumeClose" aria-label="Đóng">✕</button>
+    </div>
+  </div>
+
+  <!-- [C] Mobile Native Bottom Navigation Bar -->
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Điều hướng di động">
+    <button type="button" class="bnav-item active" data-bnav="home">
+      <span class="bnav-icon">🏠</span>
+      <span>Thư viện</span>
+    </button>
+    <button type="button" class="bnav-item" data-bnav="watching">
+      <span class="bnav-icon">▶</span>
+      <span>Đang xem</span>
+    </button>
+    <button type="button" class="bnav-item bnav-add" data-bnav="add">
+      <span class="bnav-icon">＋</span>
+      <span>Thêm</span>
+    </button>
+    <button type="button" class="bnav-item" data-bnav="excel">
+      <span class="bnav-icon">📥</span>
+      <span>Excel</span>
+    </button>
+    <button type="button" class="bnav-item" data-bnav="settings">
+      <span class="bnav-icon">⚙</span>
+      <span>Cài đặt</span>
+    </button>
+  </nav>
 
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>

@@ -6,7 +6,7 @@
  * - Protects saved timestamp from accidental 00:00 overwrites
  */
 window.HybridPlayer = (function () {
-  const { getFbAppId, DEFAULTS } = window.CinemaConfig;
+  const { getFbAppId, getDeviceId, getDeviceName, DEFAULTS } = window.CinemaConfig;
 
   let sdkLoaded = false;
   let sdkLoadPromise = null;
@@ -102,12 +102,16 @@ window.HybridPlayer = (function () {
       return sdkLoadPromise;
     }
 
-    async loadEpisode(episode) {
+    async loadEpisode(episode, startOverrideSec = null) {
       this.stopAllIntervals();
       this.fbVideo = null;
       this.episode = episode;
-      this.currentSec = Math.max(0, Math.floor(Number(episode.current_time_sec) || 0));
-      this.savedStartSec = this.currentSec;
+      const initialSec =
+        startOverrideSec !== null && startOverrideSec !== undefined
+          ? Math.max(0, Math.floor(Number(startOverrideSec) || 0))
+          : Math.max(0, Math.floor(Number(episode.current_time_sec) || 0));
+      this.currentSec = initialSec;
+      this.savedStartSec = initialSec;
       this.durationSec = Math.max(0, Math.floor(Number(episode.duration_sec) || 0));
       this.lastSyncedSec = this.currentSec;
       this.hasInitialSeeked = false;
@@ -459,6 +463,8 @@ window.HybridPlayer = (function () {
         force: Boolean(force),
         keepalive: Boolean(extra.keepalive),
         reason: extra.reason || 'auto',
+        device_id: getDeviceId(),
+        device_name: getDeviceName(),
         client_updated_at: new Date().toISOString()
       });
     }
