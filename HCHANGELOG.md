@@ -4,6 +4,17 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [Unreleased] - 2026-12-10
+
+### Added
+- Nâng cấp **Huan Cinema Sync v1.5** (Auto Thumbnail + Sleep Timer + Clean Cinema UI):
+  - **Tự động lấy ảnh bìa (`og:image`) từ link Facebook:** Bổ sung `fetchFacebookOgImage()` trong [LinkResolver.js](file:///d:/xem phim link FB/gas/LinkResolver.js) và tự động điền `poster_url` khi thêm phim mới trong [Database.js](file:///d:/xem phim link FB/gas/Database.js).
+  - **Hẹn giờ đi ngủ (Sleep Timer):** Thêm menu `🌙 Hẹn giờ` (`15p / 30p / 45p / 60p`, đếm ngược trực tiếp trên nút) trong [index.html](file:///d:/xem phim link FB/docs/index.html) & [app.js](file:///d:/xem phim link FB/docs/js/app.js) — hết giờ tự động Pause video và chốt mốc hiện tại lên Google Sheets.
+  - **Tinh gọn thanh điều khiển (Clean Cinema Bar):** Sắp xếp lại thanh điều khiển thành 2 hàng gọn gàng trên Mobile/Tablet, gom các nút phụ (`Lưu đoạn hay`, `Đổi Player`, `Mở gốc trên Facebook`) vào menu `⋯ Khác` trong [index.html](file:///d:/xem phim link FB/docs/index.html) & [styles.css](file:///d:/xem phim link FB/docs/css/styles.css); nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v1.5`.
+  - **Developer**: Tự động deploy cả Backend GAS (`clasp`) lẫn Frontend GitHub Pages (`git push`).
+  - **PM**: Hoàn tất 3 nâng cấp ưu tiên (1, 2, 3) nâng cao trải nghiệm xem đêm trên điện thoại/tablet.
+  - **Người dùng cuối**: Thư viện tự có ảnh bìa đẹp khi thêm phim mới, xem đêm yên tâm có hẹn giờ tự tắt & chốt mốc, giao diện Mobile/Tablet gọn gàng dễ bấm 1 tay.
+
 ## [Unreleased] - 2026-12-09
 
 ### Added

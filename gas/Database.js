@@ -272,6 +272,13 @@ function dbSaveMovie(payload) {
       createdEpisodes = appendEpisodesInternal(movieId, payload.initial_links, movie.type === 'single');
       if (createdEpisodes.length > 0) {
         movie.current_episode_id = createdEpisodes[0].episode_id;
+        // Auto-fetch og:image thumbnail from the first Facebook video if no poster URL was provided
+        if (!movie.poster_url) {
+          var autoPoster = fetchFacebookOgImage(createdEpisodes[0].canonical_url || createdEpisodes[0].raw_url);
+          if (autoPoster) {
+            movie.poster_url = autoPoster;
+          }
+        }
         var newRowIndex = findRowIndexById(sheet, movieId);
         if (newRowIndex > 0) {
           sheet.getRange(newRowIndex, 1, 1, SHEET_SCHEMAS.Movies.length).setValues([objectToRow('Movies', movie)]);

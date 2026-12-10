@@ -1022,6 +1022,77 @@ button, input, select, textarea {
   color: var(--accent-green);
 }
 
+/* Clean Cinema Controls & Dropdown Menus (v1.5) */
+.primary-row {
+  gap: 8px;
+}
+
+.nudge-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-nudge {
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.dropdown-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.dropdown-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  min-width: 175px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-card);
+  padding: 5px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dropdown-right {
+  left: auto;
+  right: 0;
+}
+
+.dropdown-item {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dropdown-item:hover {
+  background: var(--bg-hover);
+}
+.dropdown-item.danger-item {
+  color: #ff6b6b;
+}
+
+.btn-ghost-sm.sleep-active {
+  background: var(--accent-amber-soft);
+  border-color: var(--accent-amber);
+  color: var(--accent-amber);
+  font-family: var(--font-mono);
+}
+
 .bm-item {
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);

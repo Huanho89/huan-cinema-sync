@@ -146,7 +146,7 @@
             <button type="button" class="btn-close" id="btnDismissResume" aria-label="Đóng">✕</button>
           </div>
 
-          <!-- Hybrid Progress Sync Bar -->
+          <!-- Hybrid Progress Sync Bar (Clean Cinema UI v1.5) -->
           <div class="sync-panel">
             <div class="sync-panel-top">
               <div class="sync-mode-badge" id="syncModeBadge">
@@ -157,34 +157,58 @@
               <div class="sync-save-state" id="syncSaveState">Đã đồng bộ</div>
             </div>
 
-            <div class="sync-controls-row">
+            <!-- Row 1: Primary high-frequency controls -->
+            <div class="sync-controls-row primary-row">
               <button type="button" class="btn-control" id="btnTimerToggle" title="Bật/tạm dừng đồng hồ đếm thời gian xem (Space)">
                 ▶ Đếm giờ
               </button>
-              <button type="button" class="btn-control" id="btnMinus60" title="Lùi 1 phút">-1p</button>
-              <button type="button" class="btn-control" id="btnMinus30" title="Lùi 30 giây (←)">-30s</button>
-              <button type="button" class="btn-control" id="btnPlus30" title="Tới 30 giây (→)">+30s</button>
-              <button type="button" class="btn-control" id="btnPlus60" title="Tới 1 phút">+1p</button>
-              <button type="button" class="btn-control" id="btnPlus300" title="Tới 5 phút">+5p</button>
               <div class="manual-time-group">
-                <input type="text" id="manualTimeInput" placeholder="MM:SS" inputmode="numeric" aria-label="Nhập mốc thời gian">
+                <input type="text" id="manualTimeInput" placeholder="MM:SS" inputmode="decimal" aria-label="Nhập mốc thời gian">
                 <button type="button" class="btn-amber-sm" id="btnApplyManualTime">Chốt mốc</button>
               </div>
-              <button type="button" class="btn-control" id="btnSyncNow" title="Lưu & đẩy mốc sang thiết bị khác (S)">☁ Đẩy sang máy khác</button>
+              <button type="button" class="btn-control" id="btnSyncNow" title="Lưu & đẩy mốc sang thiết bị khác (S)">☁ Đẩy máy khác</button>
+              <button type="button" class="btn-amber-sm" id="btnMobileFullscreen" title="Mở toàn màn hình (Phím F)">⛶ Toàn màn hình</button>
+              <button type="button" class="btn-primary-sm" id="btnNextEp" title="Phím N">Tập tiếp ⏭</button>
             </div>
 
+            <!-- Row 2: Fine-tune seek, episode actions, Sleep Timer & compact More menu -->
             <div class="episode-action-row">
+              <div class="nudge-group">
+                <button type="button" class="btn-control btn-nudge" id="btnMinus60" title="Lùi 1 phút">-1p</button>
+                <button type="button" class="btn-control btn-nudge" id="btnMinus30" title="Lùi 30 giây (←)">-30s</button>
+                <button type="button" class="btn-control btn-nudge" id="btnPlus30" title="Tới 30 giây (→)">+30s</button>
+                <button type="button" class="btn-control btn-nudge" id="btnPlus60" title="Tới 1 phút">+1p</button>
+                <button type="button" class="btn-control btn-nudge" id="btnPlus300" title="Tới 5 phút">+5p</button>
+              </div>
+
               <button type="button" class="btn-ghost-sm" id="btnPrevEp" title="Phím P">⏮ Tập trước</button>
               <button type="button" class="btn-ghost-sm" id="btnToggleEpDone">✓ Đã xong tập</button>
-              <button type="button" class="btn-primary-sm" id="btnNextEp" title="Phím N">Tập tiếp ⏭</button>
-              <button type="button" class="btn-amber-sm" id="btnMobileFullscreen" title="Mở toàn màn hình (Phím F)">⛶ Toàn màn hình</button>
-              <button type="button" class="btn-ghost-sm" id="btnAddBookmark" title="Phím B">🔖 Lưu đoạn hay</button>
-              <button type="button" class="btn-ghost-sm" id="btnSwitchIframe" title="Chuyển sang trình phát Iframe dự phòng nếu màn hình đen">🔄 Đổi Player</button>
-              <a id="btnOpenFbExternal" class="btn-ghost-sm" href="#" target="_blank" rel="noopener noreferrer">↗ Mở trên FB</a>
+
+              <!-- Sleep Timer Dropdown -->
+              <div class="dropdown-wrap">
+                <button type="button" class="btn-ghost-sm" id="btnSleepTimer" title="Hẹn giờ tự động tạm dừng và chốt mốc">🌙 Hẹn giờ</button>
+                <div id="menuSleepTimer" class="dropdown-menu hidden">
+                  <button type="button" class="dropdown-item" data-sleep-min="15">15 phút</button>
+                  <button type="button" class="dropdown-item" data-sleep-min="30">30 phút</button>
+                  <button type="button" class="dropdown-item" data-sleep-min="45">45 phút</button>
+                  <button type="button" class="dropdown-item" data-sleep-min="60">60 phút</button>
+                  <button type="button" class="dropdown-item danger-item hidden" id="btnCancelSleep" data-sleep-min="0">✕ Tắt hẹn giờ</button>
+                </div>
+              </div>
+
+              <!-- Compact More Menu -->
+              <div class="dropdown-wrap">
+                <button type="button" class="btn-ghost-sm" id="btnMoreActions" aria-label="Thêm tùy chọn">⋯ Khác</button>
+                <div id="menuMoreActions" class="dropdown-menu dropdown-right hidden">
+                  <button type="button" class="dropdown-item" id="btnAddBookmark">🔖 Lưu đoạn hay (B)</button>
+                  <button type="button" class="dropdown-item" id="btnSwitchIframe">🔄 Đổi sang Player Iframe</button>
+                  <a id="btnOpenFbExternal" class="dropdown-item" href="#" target="_blank" rel="noopener noreferrer">↗ Mở gốc trên Facebook</a>
+                </div>
+              </div>
             </div>
 
             <div class="shortcuts-hint hide-mobile">
-              Phím tắt PC: <code>←/→</code> ±30s · <code>Space</code> Đếm giờ · <code>S</code> Đẩy tiến độ · <code>B</code> Lưu mốc · <code>C</code> Rạp phim · <code>P/N</code> Tập trước/sau
+              Phím tắt PC: <code>←/→</code> ±30s · <code>Space</code> Đếm giờ · <code>S</code> Đẩy tiến độ · <code>F</code> Toàn màn hình · <code>B</code> Lưu mốc · <code>C</code> Rạp phim · <code>P/N</code> Tập trước/sau
             </div>
           </div>
 

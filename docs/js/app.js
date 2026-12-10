@@ -29,7 +29,9 @@
     cinemaMode: localStorage.getItem(KEYS.CINEMA_MODE) === '1',
     pendingHandoff: null,
     lastAutoPullAt: 0,
-    hasRestoredHash: false
+    hasRestoredHash: false,
+    sleepEndAt: 0,
+    sleepInterval: null
   };
 
   // Warm, zero-purple cinematic poster palettes
@@ -494,7 +496,61 @@
     }
   }
 
+  function clearSleepTimer(silent = false) {
+    if (state.sleepInterval) {
+      clearInterval(state.sleepInterval);
+      state.sleepInterval = null;
+    }
+    state.sleepEndAt = 0;
+    const btn = $('btnSleepTimer');
+    if (btn) {
+      btn.classList.remove('sleep-active');
+      btn.textContent = '🌙 Hẹn giờ';
+    }
+    const cancelBtn = $('btnCancelSleep');
+    if (cancelBtn) cancelBtn.classList.add('hidden');
+    if (!silent) showToast('Đã tắt hẹn giờ đi ngủ.');
+  }
+
+  function startSleepTimer(minutes) {
+    clearSleepTimer(true);
+    if (!minutes || minutes <= 0) return;
+
+    state.sleepEndAt = Date.now() + minutes * 60 * 1000;
+    const btn = $('btnSleepTimer');
+    const cancelBtn = $('btnCancelSleep');
+    btn.classList.add('sleep-active');
+    cancelBtn.classList.remove('hidden');
+
+    const updateCountdown = () => {
+      const remainingSec = Math.max(0, Math.ceil((state.sleepEndAt - Date.now()) / 1000));
+      if (remainingSec <= 0) {
+        clearSleepTimer(true);
+        if (player) {
+          player.pauseAndPush();
+          showToast(
+            `🌙 Hết giờ hẹn ngủ — Đã tạm dừng và tự chốt mốc ${formatTime(player.currentSec)}!`,
+            4500
+          );
+        }
+        return;
+      }
+      btn.textContent = `🌙 ${formatTime(remainingSec)}`;
+    };
+
+    updateCountdown();
+    state.sleepInterval = setInterval(updateCountdown, 1000);
+    showToast(`🌙 Đã bật hẹn giờ đi ngủ: ${minutes} phút`);
+  }
+
+  function closeAllDropdowns() {
+    $('menuSleepTimer').classList.add('hidden');
+    $('menuMoreActions').classList.add('hidden');
+  }
+
   function closeWatchView() {
+    clearSleepTimer(true);
+    closeAllDropdowns();
     if (player) {
       player.destroy();
     }
@@ -1085,7 +1141,43 @@
       const closeBtn = e.target.closest('[data-close-modal]');
       if (closeBtn) {
         $(closeBtn.dataset.closeModal).classList.add('hidden');
+        return;
       }
+
+      if (!e.target.closest('.dropdown-wrap')) {
+        closeAllDropdowns();
+      }
+    });
+
+    // Sleep Timer & More Actions dropdowns
+    $('btnSleepTimer').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasHidden = $('menuSleepTimer').classList.contains('hidden');
+      closeAllDropdowns();
+      if (wasHidden) $('menuSleepTimer').classList.remove('hidden');
+    });
+
+    $('menuSleepTimer').addEventListener('click', (e) => {
+      const item = e.target.closest('[data-sleep-min]');
+      if (!item) return;
+      const mins = Number(item.dataset.sleepMin);
+      closeAllDropdowns();
+      if (mins <= 0) {
+        clearSleepTimer(false);
+      } else {
+        startSleepTimer(mins);
+      }
+    });
+
+    $('btnMoreActions').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasHidden = $('menuMoreActions').classList.contains('hidden');
+      closeAllDropdowns();
+      if (wasHidden) $('menuMoreActions').classList.remove('hidden');
+    });
+
+    $('menuMoreActions').addEventListener('click', () => {
+      closeAllDropdowns();
     });
 
     // Watch View Topbar

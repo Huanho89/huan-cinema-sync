@@ -125,3 +125,42 @@ function canonicalizeFacebookUrl(url) {
 
   return u;
 }
+
+/**
+ * Best-effort Open Graph thumbnail (og:image) extractor for public Facebook video URLs.
+ * Always fails silently (returns '') if Facebook blocks or requires login.
+ */
+function fetchFacebookOgImage(url) {
+  var target = String(url || '').trim();
+  if (!target) return '';
+
+  try {
+    var response = UrlFetchApp.fetch(target, {
+      followRedirects: true,
+      muteHttpExceptions: true,
+      headers: {
+        'User-Agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+        'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8'
+      }
+    });
+
+    if (response.getResponseCode() >= 400) return '';
+    var html = response.getContentText() || '';
+    if (!html) return '';
+
+    var match =
+      html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+
+    if (match && match[1]) {
+      var imgUrl = match[1].replace(/&amp;/g, '&').trim();
+      if (/^https?:\/\//i.test(imgUrl) && !/facebook\.com\/images\/fb_icon/i.test(imgUrl)) {
+        return imgUrl;
+      }
+    }
+  } catch (e) {
+    // Ignore network or parsing failures
+  }
+
+  return '';
+}
