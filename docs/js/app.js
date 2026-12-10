@@ -31,7 +31,8 @@
     lastAutoPullAt: 0,
     hasRestoredHash: false,
     sleepEndAt: 0,
-    sleepInterval: null
+    sleepInterval: null,
+    parsedImportGroups: []
   };
 
   // Warm, zero-purple cinematic poster palettes
@@ -967,6 +968,271 @@
     }
   }
 
+  // =========================================================================
+  // EXCEL / CSV BATCH IMPORT (v1.6)
+  // =========================================================================
+
+  function normalizeHeaderKey(str) {
+    return String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/gi, 'd')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '');
+  }
+
+  function findRowField(normRow, candidates) {
+    for (let i = 0; i < candidates.length; i++) {
+      const val = normRow[candidates[i]];
+      if (val !== undefined && val !== null && String(val).trim() !== '') {
+        return String(val).trim();
+      }
+    }
+    return '';
+  }
+
+  function openImportExcelModal() {
+    state.parsedImportGroups = [];
+    $('excelFileInput').value = '';
+    $('dropzoneTitle').textContent = 'Bấm chọn file Excel hoặc kéo thả vào đây';
+    $('importPreviewSection').classList.add('hidden');
+    $('importPreviewBody').innerHTML = '';
+    $('importError').textContent = '';
+    $('btnConfirmImport').disabled = true;
+    $('btnConfirmImport').textContent = 'Nhập vào thư viện';
+    $('modalImportExcel').classList.remove('hidden');
+  }
+
+  function downloadExcelTemplate() {
+    if (typeof window.XLSX === 'undefined') {
+      showToast('Đang tải thư viện Excel, vui lòng thử lại sau 2 giây.');
+      return;
+    }
+    const sampleRows = [
+      {
+        'Tên phim': 'Vô Linh Chứng Đạo',
+        'Tập': 'Tập 1',
+        'Link Facebook': 'https://www.facebook.com/watch/?v=1234567890',
+        'Loại': 'Phim bộ',
+        'Thể loại': 'Tiên hiệp, Review',
+        'Ảnh bìa': '',
+        'Ghi chú': 'Mễ Lạc Review'
+      },
+      {
+        'Tên phim': 'Vô Linh Chứng Đạo',
+        'Tập': 'Tập 2',
+        'Link Facebook': 'https://fb.watch/abcdef123/',
+        'Loại': 'Phim bộ',
+        'Thể loại': 'Tiên hiệp, Review',
+        'Ảnh bìa': '',
+        'Ghi chú': ''
+      },
+      {
+        'Tên phim': 'Phim Lẻ Ví Dụ',
+        'Tập': 'Full',
+        'Link Facebook': 'https://www.facebook.com/reel/987654321',
+        'Loại': 'Phim lẻ',
+        'Thể loại': 'Hành động',
+        'Ảnh bìa': '',
+        'Ghi chú': 'Bản đẹp'
+      }
+    ];
+
+    const ws = window.XLSX.utils.json_to_sheet(sampleRows);
+    ws['!cols'] = [
+      { wch: 26 },
+      { wch: 12 },
+      { wch: 46 },
+      { wch: 12 },
+      { wch: 22 },
+      { wch: 30 },
+      { wch: 24 }
+    ];
+    const wb = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(wb, ws, 'DanhSachPhim');
+    window.XLSX.writeFile(wb, 'HuanCinema_MauNhapPhim.xlsx');
+    showToast('Đã tải file mẫu HuanCinema_MauNhapPhim.xlsx');
+  }
+
+  function handleExcelFileSelected(file) {
+    if (!file) return;
+    $('importError').textContent = '';
+
+    if (typeof window.XLSX === 'undefined') {
+      $('importError').textContent = 'Không tải được thư viện đọc Excel (SheetJS). Hãy kiểm tra mạng và tải lại trang.';
+      return;
+    }
+
+    $('dropzoneTitle').textContent = `Đã chọn: ${file.name}`;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const data = new Uint8Array(evt.target.result);
+        const wb = window.XLSX.read(data, { type: 'array' });
+        const firstSheet = wb.Sheets[wb.SheetNames[0]];
+        const rawRows = window.XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+
+        if (!rawRows || rawRows.length === 0) {
+          throw new Error('File Excel trống hoặc không có dòng dữ liệu nào.');
+        }
+
+        const groupMap = new Map();
+        const previewFlat = [];
+        let skippedInvalid = 0;
+
+        rawRows.forEach((row) => {
+          const normRow = {};
+          Object.keys(row).forEach((k) => {
+            normRow[normalizeHeaderKey(k)] = row[k];
+          });
+
+          const title = findRowField(normRow, ['tenphim', 'title', 'phim', 'movie', 'name', 'ten']);
+          const rawUrl = findRowField(normRow, ['linkfacebook', 'linkfb', 'link', 'url', 'video', 'videourl', 'fburl']);
+          if (!title || !rawUrl) {
+            skippedInvalid += 1;
+            return;
+          }
+
+          const epRaw = findRowField(normRow, ['tap', 'sotap', 'episode', 'ep', 'tentap', 'phan']);
+          const typeRaw = findRowField(normRow, ['loai', 'loaiphim', 'type']);
+          const tags = findRowField(normRow, ['theloai', 'tags', 'tag', 'category', 'danhmuc']);
+          const poster = findRowField(normRow, ['anhbia', 'poster', 'posterurl', 'thumbnail', 'anh', 'image']);
+          const notes = findRowField(normRow, ['ghichu', 'notes', 'note', 'mota', 'nguon']);
+
+          const normKey = title.toLowerCase().replace(/\s+/g, ' ');
+          if (!groupMap.has(normKey)) {
+            let inferredType = '';
+            if (/bo|series/i.test(normalizeHeaderKey(typeRaw))) inferredType = 'series';
+            else if (/le|single/i.test(normalizeHeaderKey(typeRaw))) inferredType = 'single';
+
+            groupMap.set(normKey, {
+              title,
+              type: inferredType,
+              tags,
+              poster_url: poster,
+              notes,
+              episodes: []
+            });
+          }
+
+          const grp = groupMap.get(normKey);
+          if (!grp.tags && tags) grp.tags = tags;
+          if (!grp.poster_url && poster) grp.poster_url = poster;
+          if (!grp.notes && notes) grp.notes = notes;
+
+          const fallbackNum = grp.episodes.length + 1;
+          let epNum = 0;
+          let epTitle = '';
+          if (epRaw) {
+            if (/^\d+$/.test(epRaw)) {
+              epNum = Number(epRaw);
+              epTitle = `Tập ${epNum}`;
+            } else {
+              epNum = extractSmartEpisodeNumber(epRaw, fallbackNum);
+              epTitle = epRaw;
+            }
+          } else {
+            epNum = fallbackNum;
+            epTitle = '';
+          }
+
+          grp.episodes.push({
+            episode_number: epNum,
+            title: epTitle,
+            raw_url: rawUrl
+          });
+
+          previewFlat.push({
+            movieTitle: title,
+            epLabel: epTitle || `Tập ${epNum}`,
+            rawUrl,
+            tags
+          });
+        });
+
+        const groups = Array.from(groupMap.values());
+        if (groups.length === 0) {
+          throw new Error('Không tìm thấy dòng hợp lệ nào. Cần có ít nhất cột "Tên phim" và cột "Link Facebook".');
+        }
+
+        state.parsedImportGroups = groups;
+        const totalEps = previewFlat.length;
+        $('importSummary').textContent =
+          `✅ Đọc được ${groups.length} bộ phim • ${totalEps} tập hợp lệ` +
+          (skippedInvalid > 0 ? ` (bỏ qua ${skippedInvalid} dòng thiếu tên hoặc link)` : '');
+
+        const displayRows = previewFlat.slice(0, 30);
+        $('importPreviewBody').innerHTML =
+          displayRows
+            .map(
+              (r) => `
+              <tr>
+                <td>${escapeHtml(r.movieTitle)}</td>
+                <td>${escapeHtml(r.epLabel)}</td>
+                <td title="${escapeHtml(r.rawUrl)}">${escapeHtml(r.rawUrl)}</td>
+                <td>${escapeHtml(r.tags || '-')}</td>
+              </tr>
+            `
+            )
+            .join('') +
+          (previewFlat.length > 30
+            ? `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);">... và ${previewFlat.length - 30} tập nữa ...</td></tr>`
+            : '');
+
+        $('importPreviewSection').classList.remove('hidden');
+        $('btnConfirmImport').disabled = false;
+        $('btnConfirmImport').textContent = `Nhập ${groups.length} phim (${totalEps} tập)`;
+      } catch (err) {
+        state.parsedImportGroups = [];
+        $('importPreviewSection').classList.add('hidden');
+        $('btnConfirmImport').disabled = true;
+        $('importError').textContent = '❌ ' + (err.message || 'Không đọc được file Excel.');
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  async function handleConfirmExcelImport() {
+    if (!state.parsedImportGroups || state.parsedImportGroups.length === 0) return;
+
+    const btn = $('btnConfirmImport');
+    btn.disabled = true;
+    btn.textContent = 'Đang nhập lên Google Sheets...';
+    $('importError').textContent = '';
+
+    try {
+      const res = await API.importBatch({
+        movies: state.parsedImportGroups,
+        resolve_redirects: $('optResolveRedirects').checked,
+        fetch_posters: $('optFetchPosters').checked
+      });
+
+      const data = res.data || {};
+      if (data.bootstrap) {
+        state.movies = data.bootstrap.movies || [];
+        state.episodes = data.bootstrap.episodes || [];
+        state.bookmarks = data.bootstrap.bookmarks || [];
+        API.saveCache(state);
+      }
+
+      const s = data.summary || {};
+      $('modalImportExcel').classList.add('hidden');
+      renderLibrary();
+      if (state.activeMovieId) {
+        renderWatchSidebar();
+      }
+      showToast(
+        `🎉 Nhập xong: +${s.createdMovies || 0} phim mới, gộp ${s.mergedMovies || 0} phim, +${s.addedEpisodes || 0} tập` +
+          (s.skippedDuplicates ? ` (bỏ qua ${s.skippedDuplicates} trùng)` : ''),
+        4500
+      );
+    } catch (err) {
+      $('importError').textContent = '❌ Lỗi khi nhập: ' + err.message;
+      btn.disabled = false;
+      btn.textContent = 'Thử nhập lại';
+    }
+  }
+
   function openSettingsModal() {
     $('sGasUrl').value = getGasUrl();
     $('sFbAppId').value = getFbAppId();
@@ -1071,6 +1337,27 @@
       if (state.activeMovieId) closeWatchView();
     });
     $('btnSync').addEventListener('click', () => syncFromServer(true));
+    $('btnImportExcel').addEventListener('click', openImportExcelModal);
+    $('btnDownloadTemplate').addEventListener('click', downloadExcelTemplate);
+    $('excelFileInput').addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        handleExcelFileSelected(e.target.files[0]);
+      }
+    });
+    const dropzone = $('excelDropzone');
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('drag-over');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag-over'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('drag-over');
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleExcelFileSelected(e.dataTransfer.files[0]);
+      }
+    });
+    $('btnConfirmImport').addEventListener('click', handleConfirmExcelImport);
     $('btnAddMovie').addEventListener('click', () => openMovieModal(null));
     $('btnEmptyAdd').addEventListener('click', () => openMovieModal(null));
     $('btnSettings').addEventListener('click', openSettingsModal);

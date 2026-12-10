@@ -560,6 +560,184 @@ function dbAddBookmark(payload) {
 }
 
 /**
+ * Batch imports movies and episodes from Excel/CSV payload.
+ * - Matches existing movies by normalized title (case-insensitive) to merge new episodes cleanly.
+ * - Skips duplicate episode URLs already present in the movie.
+ * - Uses bulk setValues() for fast writes inside LockService.
+ */
+function dbImportBatch(payload) {
+  return withWriteLock(function() {
+    var groups = Array.isArray(payload.movies) ? payload.movies : [];
+    if (groups.length === 0) {
+      throw new Error('Không có dữ liệu phim hợp lệ để nhập.');
+    }
+
+    var shouldResolveRedirects = payload.resolve_redirects !== false;
+    var shouldFetchPosters = Boolean(payload.fetch_posters);
+
+    var movSheet = getSheetOrInit('Movies');
+    var epSheet = getSheetOrInit('Episodes');
+
+    var existingMovies = readTable('Movies');
+    var existingEpisodes = readTable('Episodes');
+
+    // Index existing movies by normalized title
+    var movieByKey = {};
+    existingMovies.forEach(function(m) {
+      var key = String(m.title || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      if (key) movieByKey[key] = m;
+    });
+
+    // Index existing episode URLs and max episode number per movie_id
+    var epUrlSetByMovie = {};
+    var maxEpNumByMovie = {};
+    existingEpisodes.forEach(function(ep) {
+      var mid = ep.movie_id;
+      if (!epUrlSetByMovie[mid]) epUrlSetByMovie[mid] = {};
+      if (ep.raw_url) epUrlSetByMovie[mid][String(ep.raw_url).trim()] = true;
+      if (ep.canonical_url) epUrlSetByMovie[mid][String(ep.canonical_url).trim()] = true;
+      var num = parseNumber(ep.episode_number, 0);
+      if (!maxEpNumByMovie[mid] || num > maxEpNumByMovie[mid]) {
+        maxEpNumByMovie[mid] = num;
+      }
+    });
+
+    var now = nowIso();
+    var newMovieRows = [];
+    var newEpisodeRows = [];
+    var createdMoviesCount = 0;
+    var mergedMoviesCount = 0;
+    var addedEpisodesCount = 0;
+    var skippedDuplicatesCount = 0;
+    var posterFetchCount = 0;
+    var MAX_POSTER_FETCHES = 12; // Guard against GAS execution timeout
+
+    for (var i = 0; i < groups.length; i++) {
+      var g = groups[i];
+      var title = String(g.title || '').trim();
+      var epList = Array.isArray(g.episodes) ? g.episodes : [];
+      if (!title || epList.length === 0) continue;
+
+      var normKey = title.toLowerCase().replace(/\s+/g, ' ');
+      var existingMov = movieByKey[normKey];
+      var isNewMovie = !existingMov;
+      var movieId = isNewMovie ? generateId('mov') : existingMov.movie_id;
+
+      if (!epUrlSetByMovie[movieId]) epUrlSetByMovie[movieId] = {};
+      if (!maxEpNumByMovie[movieId]) maxEpNumByMovie[movieId] = 0;
+
+      var movieAddedEps = [];
+      for (var j = 0; j < epList.length; j++) {
+        var epItem = epList[j];
+        var rawUrl = String(epItem.raw_url || '').trim();
+        if (!rawUrl) continue;
+        if (!/^https?:\/\//i.test(rawUrl)) rawUrl = 'https://' + rawUrl;
+
+        var canonicalUrl = shouldResolveRedirects
+          ? resolveFacebookVideoUrl(rawUrl).canonicalUrl
+          : canonicalizeFacebookUrl(rawUrl);
+
+        if (epUrlSetByMovie[movieId][rawUrl] || (canonicalUrl && epUrlSetByMovie[movieId][canonicalUrl])) {
+          skippedDuplicatesCount += 1;
+          continue;
+        }
+
+        epUrlSetByMovie[movieId][rawUrl] = true;
+        if (canonicalUrl) epUrlSetByMovie[movieId][canonicalUrl] = true;
+
+        var parsedNum = parseNumber(epItem.episode_number, 0);
+        if (parsedNum <= 0) {
+          maxEpNumByMovie[movieId] += 1;
+          parsedNum = maxEpNumByMovie[movieId];
+        } else if (parsedNum > maxEpNumByMovie[movieId]) {
+          maxEpNumByMovie[movieId] = parsedNum;
+        }
+
+        var isSingleDefault = isNewMovie && g.type === 'single' && epList.length === 1;
+        var epTitle = String(epItem.title || '').trim() || (isSingleDefault ? 'Full' : ('Tập ' + parsedNum));
+
+        var epObj = {
+          episode_id: generateId('ep'),
+          movie_id: movieId,
+          episode_number: parsedNum,
+          title: epTitle,
+          raw_url: rawUrl,
+          canonical_url: canonicalUrl || rawUrl,
+          current_time_sec: 0,
+          duration_sec: 0,
+          is_completed: false,
+          last_watched_at: ''
+        };
+
+        movieAddedEps.push(epObj);
+        newEpisodeRows.push(objectToRow('Episodes', epObj));
+        addedEpisodesCount += 1;
+      }
+
+      if (isNewMovie && movieAddedEps.length > 0) {
+        var posterUrl = String(g.poster_url || '').trim();
+        if (!posterUrl && shouldFetchPosters && posterFetchCount < MAX_POSTER_FETCHES) {
+          posterUrl = fetchFacebookOgImage(movieAddedEps[0].canonical_url || movieAddedEps[0].raw_url);
+          posterFetchCount += 1;
+        }
+
+        var inferredType = g.type === 'series' || g.type === 'single'
+          ? g.type
+          : (movieAddedEps.length > 1 ? 'series' : 'single');
+
+        var movObj = {
+          movie_id: movieId,
+          title: title,
+          type: inferredType,
+          poster_url: posterUrl,
+          tags: String(g.tags || '').trim(),
+          status: g.status || 'plan_to_watch',
+          is_favorite: parseBoolean(g.is_favorite),
+          current_episode_id: movieAddedEps[0].episode_id,
+          last_watched_at: '',
+          created_at: now,
+          notes: String(g.notes || '').trim()
+        };
+
+        movieByKey[normKey] = movObj;
+        newMovieRows.push(objectToRow('Movies', movObj));
+        createdMoviesCount += 1;
+      } else if (!isNewMovie && movieAddedEps.length > 0) {
+        mergedMoviesCount += 1;
+        // Upgrade existing 'single' movie to 'series' if it now has multiple episodes
+        if (existingMov.type !== 'series') {
+          var movRowIdx = findRowIndexById(movSheet, movieId);
+          if (movRowIdx > 0) {
+            var typeCol = SHEET_SCHEMAS.Movies.indexOf('type') + 1;
+            movSheet.getRange(movRowIdx, typeCol).setValue('series');
+          }
+        }
+      }
+    }
+
+    if (newMovieRows.length > 0) {
+      var movStart = movSheet.getLastRow() + 1;
+      movSheet.getRange(movStart, 1, newMovieRows.length, SHEET_SCHEMAS.Movies.length).setValues(newMovieRows);
+    }
+
+    if (newEpisodeRows.length > 0) {
+      var epStart = epSheet.getLastRow() + 1;
+      epSheet.getRange(epStart, 1, newEpisodeRows.length, SHEET_SCHEMAS.Episodes.length).setValues(newEpisodeRows);
+    }
+
+    return {
+      summary: {
+        createdMovies: createdMoviesCount,
+        mergedMovies: mergedMoviesCount,
+        addedEpisodes: addedEpisodesCount,
+        skippedDuplicates: skippedDuplicatesCount
+      },
+      bootstrap: dbGetBootstrap()
+    };
+  });
+}
+
+/**
  * Deletes a bookmark.
  */
 function dbDeleteBookmark(bookmarkId) {

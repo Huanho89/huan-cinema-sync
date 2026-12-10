@@ -7,6 +7,12 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 ## [Unreleased] - 2026-12-10
 
 ### Added
+- Bổ sung tính năng **Nhập phim hàng loạt từ file Excel / CSV (v1.6)**:
+  - **Backend Batch Import API:** Thêm `dbImportBatch()` trong [Database.js](file:///d:/xem phim link FB/gas/Database.js) và route `importBatch` trong [Code.js](file:///d:/xem phim link FB/gas/Code.js) — tự động gom nhiều dòng cùng tên phim thành Phim bộ, tự gộp tập mới vào phim đã tồn tại, tự bỏ qua link tập bị trùng, ghi hàng loạt bằng `setValues()` trong `LockService`, và tùy chọn giải mã link rút gọn / tự lấy ảnh bìa FB (tối đa 12 phim mới/lần tránh timeout).
+  - **Frontend Excel Importer & Template Generator:** Tích hợp SheetJS (`xlsx`) trong [index.html](file:///d:/xem phim link FB/docs/index.html), [styles.css](file:///d:/xem phim link FB/docs/css/styles.css), [api.js](file:///d:/xem phim link FB/docs/js/api.js), [app.js](file:///d:/xem phim link FB/docs/js/app.js) với nút **`📥 Excel`** trên thanh điều hướng, nút **📄 Tải file mẫu (.xlsx)**, vùng kéo-thả `.xlsx/.xls/.csv`, nhận diện linh hoạt tên cột tiếng Việt có/không dấu, và bảng xem trước (Preview) trước khi xác nhận nhập; nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v1.6`.
+  - **Developer**: Thiết kế batch write tối ưu quota GAS và cơ chế chống trùng lặp theo normalized title + URL.
+  - **PM**: Đáp ứng nhu cầu nạp nhanh hàng loạt danh sách phim/tập từ bảng tính Excel có sẵn của người dùng.
+  - **Người dùng cuối**: Tải file Excel mẫu, điền hoặc dán danh sách phim/tập rồi kéo thả vào app để nhập hàng chục bộ phim trong vài giây mà không lo bị trùng.
 - Nâng cấp **Huan Cinema Sync v1.5** (Auto Thumbnail + Sleep Timer + Clean Cinema UI):
   - **Tự động lấy ảnh bìa (`og:image`) từ link Facebook:** Bổ sung `fetchFacebookOgImage()` trong [LinkResolver.js](file:///d:/xem phim link FB/gas/LinkResolver.js) và tự động điền `poster_url` khi thêm phim mới trong [Database.js](file:///d:/xem phim link FB/gas/Database.js).
   - **Hẹn giờ đi ngủ (Sleep Timer):** Thêm menu `🌙 Hẹn giờ` (`15p / 30p / 45p / 60p`, đếm ngược trực tiếp trên nút) trong [index.html](file:///d:/xem phim link FB/docs/index.html) & [app.js](file:///d:/xem phim link FB/docs/js/app.js) — hết giờ tự động Pause video và chốt mốc hiện tại lên Google Sheets.

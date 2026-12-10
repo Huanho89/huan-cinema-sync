@@ -83,6 +83,7 @@ window.CinemaAPI = (function () {
     syncProgress: (progressPayload, keepalive = false) =>
       request('syncProgress', progressPayload, { keepalive }),
     addBookmark: (bmPayload) => request('addBookmark', bmPayload),
-    deleteBookmark: (bookmarkId) => request('deleteBookmark', { bookmark_id: bookmarkId })
+    deleteBookmark: (bookmarkId) => request('deleteBookmark', { bookmark_id: bookmarkId }),
+    importBatch: (batchPayload) => request('importBatch', batchPayload)
   };
 })();

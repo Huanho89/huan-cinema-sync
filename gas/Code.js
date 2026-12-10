@@ -169,6 +169,11 @@ function doPost(e) {
         return jsonResponse({ ok: true, data: resolved });
       }
 
+      case 'importBatch': {
+        var imported = dbImportBatch(payload);
+        return jsonResponse({ ok: true, data: imported });
+      }
+
       default:
         return jsonResponse({ ok: false, error: 'UNKNOWN_ACTION', message: 'Action không hợp lệ: ' + action });
     }

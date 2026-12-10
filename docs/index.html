@@ -37,6 +37,10 @@
           <span class="sync-dot" id="syncDot"></span>
           <span class="icon-label">Đồng bộ</span>
         </button>
+        <button type="button" class="btn-icon" id="btnImportExcel" title="Nhập hàng loạt phim từ file Excel (.xlsx / .csv)">
+          <span>📥</span>
+          <span class="icon-label">Excel</span>
+        </button>
         <button type="button" class="btn-primary" id="btnAddMovie">
           <span>+ Thêm phim</span>
         </button>
@@ -386,6 +390,64 @@
     </div>
   </div>
 
+  <!-- MODAL: IMPORT EXCEL / CSV -->
+  <div id="modalImportExcel" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>📥 Nhập phim từ file Excel / CSV</h3>
+        <button type="button" class="btn-close" data-close-modal="modalImportExcel">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="import-top-bar">
+          <span class="form-hint">Hỗ trợ <code>.xlsx</code>, <code>.xls</code>, <code>.csv</code>. Tự động gom nhiều dòng cùng tên phim thành Phim bộ &amp; bỏ qua link trùng.</span>
+          <button type="button" class="btn-amber-sm" id="btnDownloadTemplate">📄 Tải file mẫu (.xlsx)</button>
+        </div>
+
+        <label class="dropzone" id="excelDropzone" for="excelFileInput">
+          <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" class="hidden">
+          <div class="dropzone-icon">📊</div>
+          <strong id="dropzoneTitle">Bấm chọn file Excel hoặc kéo thả vào đây</strong>
+          <small class="form-hint">Các cột hỗ trợ: <code>Tên phim</code>, <code>Tập</code>, <code>Link</code>, <code>Loại</code>, <code>Thể loại</code>, <code>Ảnh bìa</code>, <code>Ghi chú</code></small>
+        </label>
+
+        <div class="import-options">
+          <label class="form-check-inline">
+            <input type="checkbox" id="optResolveRedirects" checked> Giải mã link rút gọn (<code>fb.watch</code>, <code>/share/v/</code>)
+          </label>
+          <label class="form-check-inline">
+            <input type="checkbox" id="optFetchPosters" checked> Tự lấy ảnh bìa từ Facebook (tối đa 12 phim mới/lần)
+          </label>
+        </div>
+
+        <div id="importPreviewSection" class="hidden">
+          <div id="importSummary" class="import-summary"></div>
+          <div class="preview-table-wrap">
+            <table class="preview-table">
+              <thead>
+                <tr>
+                  <th>Tên phim</th>
+                  <th>Tập</th>
+                  <th>Link Facebook</th>
+                  <th>Thể loại</th>
+                </tr>
+              </thead>
+              <tbody id="importPreviewBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="importError" class="error-text"></div>
+
+        <div class="modal-footer">
+          <div class="modal-footer-right">
+            <button type="button" class="btn-ghost" data-close-modal="modalImportExcel">Đóng</button>
+            <button type="button" class="btn-primary" id="btnConfirmImport" disabled>Nhập vào thư viện</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: SETTINGS -->
   <div id="modalSettings" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
@@ -457,6 +519,7 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="./js/config.js"></script>
   <script src="./js/api.js"></script>
   <script src="./js/player.js"></script>

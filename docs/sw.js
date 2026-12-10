@@ -1,4 +1,4 @@
-const CACHE_NAME = 'huan-cinema-sync-v1.5';
+const CACHE_NAME = 'huan-cinema-sync-v1.6';
 const ASSETS = [
   './',
   './index.html',
@@ -35,7 +35,8 @@ self.addEventListener('fetch', (event) => {
     url.hostname.includes('script.google.com') ||
     url.hostname.includes('googleusercontent.com') ||
     url.hostname.includes('facebook.com') ||
-    url.hostname.includes('fbcdn.net')
+    url.hostname.includes('fbcdn.net') ||
+    url.hostname.includes('cdn.sheetjs.com')
   ) {
     return;
   }
