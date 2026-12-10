@@ -520,15 +520,18 @@
         badge.classList.toggle('sdk-active', mode === 'sdk');
 
         if (mode === 'sdk') {
-          text.textContent = 'FB SDK Auto-Sync';
+          text.textContent = 'FB SDK Auto-Sync (Tự chốt khi Pause)';
           timerBtn.classList.add('hidden');
         } else if (mode === 'timer') {
-          text.textContent = 'Smart Timer Mode';
+          text.textContent = 'Smart Timer (FB Mobile chặn đọc giây)';
           timerBtn.classList.remove('hidden');
         } else {
           text.textContent = 'Đang kết nối SDK...';
           timerBtn.classList.remove('hidden');
         }
+      },
+      onAutoTimerStarted: () => {
+        showToast('▶ Đã tự bật Đếm giờ theo video (tự lưu mỗi 15s)', 2600);
       },
       onTimerStateChange: (running) => {
         const btn = $('btnTimerToggle');
@@ -1114,6 +1117,15 @@
     });
     $('btnPlus300').addEventListener('click', () => {
       if (player) player.adjustTime(300);
+    });
+    $('manualTimeInput').addEventListener('focus', (e) => {
+      e.target.select();
+    });
+    $('manualTimeInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        $('btnApplyManualTime').click();
+      }
     });
     $('btnApplyManualTime').addEventListener('click', () => {
       const inputVal = $('manualTimeInput').value.trim();

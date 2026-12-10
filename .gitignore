@@ -1,0 +1,8 @@
+# Local agent & clasp credentials
+.agent/
+gas/.clasp.json
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+*.log

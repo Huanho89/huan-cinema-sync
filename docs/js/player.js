@@ -42,8 +42,10 @@ window.HybridPlayer = (function () {
 
       this.handleVisibilityChange = this.handleVisibilityChange.bind(this);
       this.handlePageHide = this.handlePageHide.bind(this);
+      this.handleWindowBlur = this.handleWindowBlur.bind(this);
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
       window.addEventListener('pagehide', this.handlePageHide);
+      window.addEventListener('blur', this.handleWindowBlur);
 
       activeInstance = this;
     }
@@ -130,7 +132,7 @@ window.HybridPlayer = (function () {
             this.showLoading(false);
             this.setMode('timer');
           }
-        }, 5500);
+        }, 9000);
       } else {
         this.renderIframeFallback(videoUrl);
         this.showLoading(false);
@@ -459,6 +461,18 @@ window.HybridPlayer = (function () {
         reason: extra.reason || 'auto',
         client_updated_at: new Date().toISOString()
       });
+    }
+
+    handleWindowBlur() {
+      // On Mobile/Tablet in Smart Timer mode, tapping Play inside FB iframe blurs parent window
+      if (!this.episode || this.mode !== 'timer' || this.timerRunning) return;
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (active && active.tagName === 'IFRAME' && this.hostEl && this.hostEl.contains(active)) {
+          this.toggleSmartTimer();
+          if (this.cb.onAutoTimerStarted) this.cb.onAutoTimerStarted();
+        }
+      }, 150);
     }
 
     handleVisibilityChange() {

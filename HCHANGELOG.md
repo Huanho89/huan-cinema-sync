@@ -1,0 +1,72 @@
+# HCHANGELOG - Nhật ký dự án
+
+Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phim từ Link Facebook (Google Apps Script)** sẽ được ghi nhận tại đây theo chuẩn [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/).
+
+---
+
+## [Unreleased] - 2026-12-09
+
+### Added
+- Nâng cấp **Huan Cinema Sync v1.1** (chỉ cập nhật Frontend `docs/`, không cần redeploy GAS):
+  - **Tùy biến tập phim**: Thêm ô **"Bắt đầu từ tập:"** khi tạo phim mới & thêm tập hàng loạt, và thêm nút **✎ Sửa tập** (sửa số tập, tên tập, link Facebook, trạng thái đã xong) ngay trong danh sách tập.
+  - **Live Cross-Device Handoff (PC ↔ Mobile)**: Tự động đồng bộ tiến độ mới nhất ngay khi quay lại tab/app (`visibilitychange` / `focus`), hiển thị **Handoff Banner** 1 chạm *"Tiếp tục từ mốc mới"* nếu thiết bị kia vừa xem sang tập/mốc mới hơn, cộng thêm nút **☁ Đẩy sang máy khác** (tạm dừng và đẩy mốc lên Google Sheets ngay lập tức) và tự xả tiến độ (≥ 3s) khi ẩn tab/chuyển app.
+  - **Trải nghiệm xem tối ưu**: Thêm **Resume Banner** nhắc mốc đã xem, nút chỉnh nhanh `-1p / -30s / +30s / +1p / +5p`, tiến độ tổng Phim bộ (`X/Y tập`) + tự gợi ý hoàn thành phim khi xong tập cuối, thanh lọc nhanh theo **Thể loại / Tags**, giữ đúng phim/tập khi F5 qua URL hash (`#watch/...`), và bộ **Phím tắt trên PC** (`←/→`, `Space`, `S`, `B`, `C`, `P/N`).
+  - **Developer**: Cập nhật [index.html](file:///d:/xem phim link FB/docs/index.html), [styles.css](file:///d:/xem phim link FB/docs/css/styles.css), [player.js](file:///d:/xem phim link FB/docs/js/player.js), [app.js](file:///d:/xem phim link FB/docs/js/app.js), và nâng `CACHE_NAME` trong [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `huan-cinema-sync-v1.1`.
+  - **PM**: Đáp ứng phản hồi thực tế sau đợt kiểm thử đầu tiên về tùy biến đánh số tập và tối ưu luồng chuyển đổi liên tục giữa PC và Mobile.
+  - **Người dùng cuối**: Tùy chỉnh tự do số tập/tên tập, chuyển đổi xem giữa PC và điện thoại gần như tức thì không lo lệch tập hay mất mốc thời gian.
+
+### Fixed
+- **Tự động bật Smart Timer khi bấm Play trên Mobile/Tablet & nhập nhanh mốc thời gian (v1.4.1):**
+  - **Developer**: Bổ sung `handleWindowBlur()` trong [player.js](file:///d:/xem phim link FB/docs/js/player.js) để tự động kích hoạt Smart Timer ngay khi người dùng chạm vào iframe video Facebook trên Mobile/Tablet (nơi FB Mobile không trả sự kiện `xfbml.ready`), tăng `sdkTimeout` lên 9 giây; mở rộng `parseTimeToSec()` trong [config.js](file:///d:/xem phim link FB/docs/js/config.js) nhận dấu `.` / `-` / khoảng trắng (`1.29.41`); thêm auto-select + Enter để chốt mốc và nhãn trạng thái rõ ràng trong [app.js](file:///d:/xem phim link FB/docs/js/app.js); nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v1.4.1`.
+  - **PM**: Khắc phục tình huống người dùng xem trên trình duyệt di động/tablet bị Facebook chặn JS SDK khiến đồng hồ không tự chạy theo phim.
+  - **Người dùng cuối**: Khi bấm phát video trên điện thoại/tablet, đồng hồ tự chạy và tự lưu mốc mỗi 15 giây; đồng thời có thể gõ nhanh `1.29.41` (dùng dấu chấm ngay trên bàn phím số) để chốt mốc trong 2 giây.
+- **Sửa lỗi không bật được Toàn màn hình trên điện thoại (v1.4):**
+  - **Developer**: Bỏ `position: sticky` gây kẹt fullscreen trên mobile ở `.player-stage` trong [styles.css](file:///d:/xem phim link FB/docs/css/styles.css), tự động gán đầy đủ thuộc tính `allow="fullscreen ..."` / `allowfullscreen` / `webkitallowfullscreen` cho iframe Facebook XFBML trong [player.js](file:///d:/xem phim link FB/docs/js/player.js), bổ sung nút **⛶ Toàn màn hình** riêng (Native Fullscreen API + `screen.orientation.lock('landscape')` cho Android/PC và lớp phủ cố định `100vw × 100dvh` kèm nút `✕ Thoát` cho iOS Safari/PWA) trong [index.html](file:///d:/xem phim link FB/docs/index.html) & [app.js](file:///d:/xem phim link FB/docs/js/app.js), cộng thêm tự fit màn hình khi xoay ngang điện thoại; nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v1.4`.
+  - **PM**: Giải quyết triệt để hạn chế fullscreen của iframe Facebook trên trình duyệt di động (cả iOS Safari/PWA lẫn Android Chrome).
+  - **Người dùng cuối**: Có thể bấm trực tiếp nút **⛶ Toàn màn hình** màu vàng ngay dưới video (hoặc xoay ngang điện thoại) để xem tràn màn hình trên cả iPhone lẫn Android.
+- **Sửa lỗi nút tua `-1p / -30s / +30s / +1p / +5p` bị nhảy ngược (v1.3.1):** Đọc trực tiếp thời gian phát hiện tại (`captureLivePosition`) trước khi cộng/trừ, giới hạn trong tổng thời lượng video, và thêm khóa `seekLockUntil` (1.8 giây) trong [player.js](file:///d:/xem phim link FB/docs/js/player.js) để vòng lặp polling 1 giây không ghi đè lại mốc cũ trong lúc trình phát Facebook đang seek; nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v1.3.1`.
+  - **Developer**: Bổ sung `seekLockUntil` guard trong `readSdkPosition()` và clamp `[0, durationSec]` trong `adjustTime()`/`setTime()`.
+  - **PM**: Đảm bảo các nút chỉnh mốc và tua nhanh hoạt động chính xác với Facebook JS SDK.
+  - **Người dùng cuối**: Bấm `-1p`, `-30s`, `+30s`, `+1p`, `+5p` tua mượt đúng giây trên video khi đang ở chế độ `🟢 FB SDK Auto-Sync`.
+- **Sửa lỗi chốt mốc bị kẹt 00:00 & nâng cấp tự động chốt mốc khi Pause + ưu tiên mốc cao nhất (v1.3):**
+  - **Developer**:
+    - Cập nhật [player.js](file:///d:/xem phim link FB/docs/js/player.js): chạy polling `fbVideo.getCurrentPosition()` liên tục (không tắt SDK mode khi gặp transient error), tự động chốt mốc ngay khi bấm Pause (cả sự kiện `paused` lẫn bộ phát hiện dừng video sau 2s và khi tua thanh thời gian), tự retry `seek()` sau 700ms khi resume để khớp chính xác trên máy khác, và chặn ghi đè nhầm `00:00`.
+    - Cập nhật [app.js](file:///d:/xem phim link FB/docs/js/app.js): tự đồng bộ ô nhập mốc thời gian theo thời gian phát thực tế, nút **Chốt mốc** tự lấy thời gian đang phát nếu ô đang ở `00:00`, thông báo `⏸ Đã tự động chốt mốc ...`, và ưu tiên mốc cao nhất/mới nhất khi đồng bộ xuyên thiết bị.
+    - Cập nhật [Database.js](file:///d:/xem phim link FB/gas/Database.js): thêm lớp bảo vệ không cho ghi đè `00:00` lên mốc đã lưu và ưu tiên mốc cao nhất/mới nhất; nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v1.3`.
+  - **PM**: Giải quyết triệt để lỗi đồng bộ mốc thời gian khi xem phim dài (> 1 tiếng) và tối ưu trải nghiệm tự động lưu khi tạm dừng.
+  - **Người dùng cuối**: Chỉ cần bấm Pause hoặc tua video là mốc thời gian tự động được chốt và đồng bộ lên Google Sheets; mở trên điện thoại hay máy tính khác sẽ tự nhảy đúng mốc cao nhất đã xem.
+- **Tự động sắp xếp thông minh danh sách tập phim (v1.2.1):** Bổ sung hàm `extractSmartEpisodeNumber()` trong [app.js](file:///d:/xem phim link FB/docs/js/app.js) để tự nhận diện số tập từ tên (`Tập 2`, `Ep 3`, `#10`...) khi sắp xếp, khi dán hàng loạt (`Tập 2 | link`), và tự đồng bộ 2 chiều giữa ô `Số tập` và `Tên hiển thị` trong modal Sửa tập; nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v1.2.1`.
+  - **Developer**: Thay đổi logic sort trong `getEpisodesForMovie` sang Smart Natural Sort (ưu tiên số tập trích xuất từ tên tập → `episode_number` → `localeCompare` numeric).
+  - **PM**: Xử lý triệt để trường hợp người dùng thêm tập bổ sung không theo thứ tự (VD: thêm Tập 2 sau khi đã có Tập 3, Tập 4).
+  - **Người dùng cuối**: Các tập phim tự động xếp đúng thứ tự `Tập 2 → Tập 3 → Tập 4` ngay cả khi thêm sau hoặc sửa tên.
+- **Sửa lỗi màn hình đen khi phát video Facebook (v1.2):** Đổi `.fb-player-host` từ `display: flex` sang `display: block`, truyền chiều rộng pixel thực (`data-width`) cho Facebook XFBML và ép chiều rộng/cao 100% cho toàn bộ chuỗi wrapper `.fb-video > span > iframe` (tránh lỗi FB SDK render khung `0x0`), đồng thời thêm nút **🔄 Đổi Player** (chuyển nhanh sang Iframe dự phòng).
+  - **Developer**: Cập nhật [styles.css](file:///d:/xem phim link FB/docs/css/styles.css), [player.js](file:///d:/xem phim link FB/docs/js/player.js), [index.html](file:///d:/xem phim link FB/docs/index.html), [app.js](file:///d:/xem phim link FB/docs/js/app.js); đổi Service Worker [sw.js](file:///d:/xem phim link FB/docs/sw.js) sang chiến lược **Network-First** (`huan-cinema-sync-v1.2`) để trình duyệt luôn nhận bản cập nhật mới ngay khi tải lại trang.
+  - **PM**: Khắc phục lỗi hiển thị player trên thực tế và lỗi cache cũ khiến người dùng không thấy các tính năng v1.1.
+  - **Người dùng cuối**: Video Facebook hiển thị rõ toàn khung hình ngay lập tức, có nút Đổi Player dự phòng 1 chạm, và luôn tự cập nhật phiên bản mới nhất khi tải lại trang.
+- Đảm bảo luôn render trạng thái Empty State khi tải lần đầu bị lỗi mạng/chưa có cache trong `syncFromServer`.
+
+### Changed
+- Deploy thành công Backend Google Apps Script lên Script ID `1AEytEqky5p1WGObvA4HS2Ozi85qwotPDGAxNxZyJVXqzvixJwJkPDevy` (Deployment `@1`, quyền truy cập `ANYONE_ANONYMOUS` không cần đăng nhập Google) và cấu hình sẵn `DEFAULT_GAS_URL` trong [config.js](file:///d:/xem phim link FB/docs/js/config.js).
+  - **Developer**: Tạo [gas/.clasp.json](file:///d:/xem phim link FB/gas/.clasp.json), cập nhật `appsscript.json` sang `ANYONE_ANONYMOUS`, chạy `clasp push --force` và `clasp deploy` thành công; tích hợp sẵn endpoint `/exec` mặc định vào Frontend.
+  - **PM**: Hoàn tất triển khai Backend API; chuyển sang hướng dẫn người dùng đẩy Frontend lên GitHub Pages (`Huanho89/huan-cinema-sync`).
+  - **Người dùng cuối**: Web App API đã hoạt động công khai; khi mở app trên Mobile hay PC sẽ tự kết nối sẵn không cần nhập tay URL API.
+- Chốt [BRD.md](file:///d:/xem phim link FB/BRD.md) lên phiên bản **v1.1 (Sẵn sàng phát triển)**: xác nhận triển khai Frontend PWA trên **GitHub Pages** và tích hợp **Facebook App ID** cho Facebook JS SDK để tối ưu tính năng tự động lưu & tua đúng giây.
+  - **Developer**: Cố định nền tảng deploy Frontend là GitHub Pages và thiết kế cấu hình `FB_APP_ID` động cho FB JS SDK.
+  - **PM**: Đóng giai đoạn Discovery & BRD, chuyển sang chuẩn bị tài nguyên (Facebook App ID, Clasp) trước khi lập kế hoạch triển khai và code.
+  - **Người dùng cuối**: Được hướng dẫn lấy Facebook App ID miễn phí để kích hoạt tính năng tự động nhớ/tua mốc thời gian.
+
+### Added
+- Hoàn thiện mã nguồn đầy đủ cho **Huan Cinema Sync v1.0** (Backend Google Apps Script + Frontend PWA cho GitHub Pages) và kiểm tra cú pháp 8/8 file JS + 2/2 file JSON đạt chuẩn.
+  - **Developer**:
+    - Backend (`gas/`): Xây dựng [appsscript.json](file:///d:/xem phim link FB/gas/appsscript.json), [Database.js](file:///d:/xem phim link FB/gas/Database.js) (auto-init 3 bảng Google Sheets + `LockService`), [LinkResolver.js](file:///d:/xem phim link FB/gas/LinkResolver.js) (chuẩn hóa `fb.watch`, `/share/v/`, `/reel/`), và [Code.js](file:///d:/xem phim link FB/gas/Code.js) (CORS-safe `text/plain` POST API + PIN Auth qua `PropertiesService`).
+    - Frontend PWA (`docs/`): Xây dựng [index.html](file:///d:/xem phim link FB/docs/index.html), [styles.css](file:///d:/xem phim link FB/docs/css/styles.css) (Dark Cinema UI responsive), [manifest.json](file:///d:/xem phim link FB/docs/manifest.json), [sw.js](file:///d:/xem phim link FB/docs/sw.js), [config.js](file:///d:/xem phim link FB/docs/js/config.js) (tích hợp sẵn FB App ID `2248238362742414`), [api.js](file:///d:/xem phim link FB/docs/js/api.js) (Cache-first + `keepalive` sync), [player.js](file:///d:/xem phim link FB/docs/js/player.js) (Hybrid FB JS SDK + Smart Watch Timer Fallback), và [app.js](file:///d:/xem phim link FB/docs/js/app.js).
+  - **PM**: Đáp ứng đủ toàn bộ các hạng mục MVP trong [BRD.md](file:///d:/xem phim link FB/BRD.md) (Phim lẻ/Phim bộ, Bulk Add, Continue Watching, Bookmarks, PIN cá nhân, PWA), sẵn sàng deploy và kiểm thử thực tế.
+  - **Người dùng cuối**: Sẵn sàng đưa ứng dụng lên Google Apps Script và GitHub Pages để xem phim Facebook đồng bộ mượt mà giữa Mobile và PC.
+- Lập kế hoạch triển khai chi tiết tại [huan-cinema-sync.md](file:///d:/xem phim link FB/huan-cinema-sync.md) cho kiến trúc Hybrid (`gas/` cho Backend Google Apps Script + `docs/` cho Frontend PWA trên GitHub Pages).
+  - **Developer**: Thiết kế cấu trúc thư mục tách biệt `gas/` và `docs/` (deploy trực tiếp GitHub Pages từ `/docs`), phân rã 7 task (T1–T7) có tiêu chí kiểm thử rõ ràng.
+  - **PM**: Chốt lộ trình triển khai gắn với Facebook App ID `2248238362742414` và domain `huanho89.github.io`.
+  - **Người dùng cuối**: Hoàn tất bước cấu hình Meta for Developers, sẵn sàng bước vào giai đoạn lập trình ứng dụng Huan Cinema Sync.
+- Khởi tạo dự án và hoàn thiện tài liệu yêu cầu nghiệp vụ [BRD.md](file:///d:/xem phim link FB/BRD.md) (v1.0) theo kiến trúc Hybrid (Frontend PWA + Backend Google Apps Script API + Google Sheets).
+  - **Developer**: Chốt kiến trúc Hybrid tránh giới hạn iframe của GAS, định nghĩa Schema 3 bảng Google Sheets (`Movies`, `Episodes`, `Bookmarks`), cơ chế CORS `text/plain` cho GAS, và cơ chế theo dõi tiến độ 2 lớp (FB JS SDK + Smart Watch Timer Fallback).
+  - **PM**: Hoàn thiện phạm vi MVP theo chuẩn MoSCoW (Phim lẻ & Phim bộ, Bulk Add, Smart Link Resolver, Continue Watching, Cinema UI, bảo mật PIN cá nhân) cùng 6 tiêu chí nghiệm thu (AC-01 đến AC-06).
+  - **Người dùng cuối**: Chốt bản thiết kế tính năng ứng dụng xem phim cá nhân từ link Facebook công khai, đồng bộ tiến độ tức thì giữa Mobile và PC với chi phí 0 đồng.

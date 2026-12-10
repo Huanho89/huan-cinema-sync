@@ -80,7 +80,8 @@ window.CinemaConfig = (function () {
     if (/^\d+$/.test(raw)) {
       return Number(raw) * 60; // Plain number treated as minutes for quick mobile input
     }
-    const parts = raw.split(':').map((p) => Number(p.trim()));
+    // Support :, ., -, or spaces as separators (fast on mobile numeric keyboard: e.g. 1.29.41)
+    const parts = raw.split(/[:.\-\s]+/).filter(Boolean).map((p) => Number(p));
     if (parts.some((n) => isNaN(n) || n < 0)) return null;
     if (parts.length === 2) {
       return parts[0] * 60 + parts[1];
