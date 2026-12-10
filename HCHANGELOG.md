@@ -6,6 +6,12 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ## [Unreleased] - 2026-12-10
 
+### Changed
+- **Tối giản mẫu Excel nhập phim chỉ còn đúng 3 cột (`Tên phim`, `Tập`, `Link Facebook`) (v1.6.1):**
+  - **Developer**: Rút gọn file mẫu `.xlsx`, bảng Preview trong [index.html](file:///d:/xem phim link FB/docs/index.html) & [app.js](file:///d:/xem phim link FB/docs/js/app.js) xuống 3 cột gọn nhẹ; bổ sung tự động kế thừa `Tên phim` từ dòng trên khi để trống cột A; tự nhận diện `Phim bộ` khi tên tập chứa `Tập/Ep/Phần` trong [Database.js](file:///d:/xem phim link FB/gas/Database.js); nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v1.6.1`.
+  - **PM**: Giảm tối đa thao tác nhập liệu thủ công theo đúng nhu cầu người dùng.
+  - **Người dùng cuối**: Chỉ cần điền 3 cột `Tên phim`, `Tập`, `Link Facebook` (thậm chí không cần lặp lại Tên phim ở các tập kế tiếp), mọi thứ còn lại tự đồng bộ.
+
 ### Added
 - Bổ sung tính năng **Nhập phim hàng loạt từ file Excel / CSV (v1.6)**:
   - **Backend Batch Import API:** Thêm `dbImportBatch()` trong [Database.js](file:///d:/xem phim link FB/gas/Database.js) và route `importBatch` trong [Code.js](file:///d:/xem phim link FB/gas/Code.js) — tự động gom nhiều dòng cùng tên phim thành Phim bộ, tự gộp tập mới vào phim đã tồn tại, tự bỏ qua link tập bị trùng, ghi hàng loạt bằng `setValues()` trong `LockService`, và tùy chọn giải mã link rút gọn / tự lấy ảnh bìa FB (tối đa 12 phim mới/lần tránh timeout).

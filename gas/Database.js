@@ -681,9 +681,12 @@ function dbImportBatch(payload) {
           posterFetchCount += 1;
         }
 
+        var looksLikeSeries =
+          movieAddedEps.length > 1 ||
+          /tập|tap|ep|phần|phan/i.test(String(movieAddedEps[0].title || ''));
         var inferredType = g.type === 'series' || g.type === 'single'
           ? g.type
-          : (movieAddedEps.length > 1 ? 'series' : 'single');
+          : (looksLikeSeries ? 'series' : 'single');
 
         var movObj = {
           movie_id: movieId,

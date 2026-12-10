@@ -1012,42 +1012,22 @@
       {
         'Tên phim': 'Vô Linh Chứng Đạo',
         'Tập': 'Tập 1',
-        'Link Facebook': 'https://www.facebook.com/watch/?v=1234567890',
-        'Loại': 'Phim bộ',
-        'Thể loại': 'Tiên hiệp, Review',
-        'Ảnh bìa': '',
-        'Ghi chú': 'Mễ Lạc Review'
+        'Link Facebook': 'https://www.facebook.com/watch/?v=1234567890'
       },
       {
         'Tên phim': 'Vô Linh Chứng Đạo',
         'Tập': 'Tập 2',
-        'Link Facebook': 'https://fb.watch/abcdef123/',
-        'Loại': 'Phim bộ',
-        'Thể loại': 'Tiên hiệp, Review',
-        'Ảnh bìa': '',
-        'Ghi chú': ''
+        'Link Facebook': 'https://fb.watch/abcdef123/'
       },
       {
         'Tên phim': 'Phim Lẻ Ví Dụ',
         'Tập': 'Full',
-        'Link Facebook': 'https://www.facebook.com/reel/987654321',
-        'Loại': 'Phim lẻ',
-        'Thể loại': 'Hành động',
-        'Ảnh bìa': '',
-        'Ghi chú': 'Bản đẹp'
+        'Link Facebook': 'https://www.facebook.com/reel/987654321'
       }
     ];
 
     const ws = window.XLSX.utils.json_to_sheet(sampleRows);
-    ws['!cols'] = [
-      { wch: 26 },
-      { wch: 12 },
-      { wch: 46 },
-      { wch: 12 },
-      { wch: 22 },
-      { wch: 30 },
-      { wch: 24 }
-    ];
+    ws['!cols'] = [{ wch: 28 }, { wch: 12 }, { wch: 52 }];
     const wb = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(wb, ws, 'DanhSachPhim');
     window.XLSX.writeFile(wb, 'HuanCinema_MauNhapPhim.xlsx');
@@ -1079,6 +1059,7 @@
         const groupMap = new Map();
         const previewFlat = [];
         let skippedInvalid = 0;
+        let lastTitle = '';
 
         rawRows.forEach((row) => {
           const normRow = {};
@@ -1086,12 +1067,15 @@
             normRow[normalizeHeaderKey(k)] = row[k];
           });
 
-          const title = findRowField(normRow, ['tenphim', 'title', 'phim', 'movie', 'name', 'ten']);
+          const rawTitle = findRowField(normRow, ['tenphim', 'title', 'phim', 'movie', 'name', 'ten']);
           const rawUrl = findRowField(normRow, ['linkfacebook', 'linkfb', 'link', 'url', 'video', 'videourl', 'fburl']);
+          // Allow leaving "Tên phim" blank on subsequent rows to inherit the movie title above
+          const title = rawTitle || (rawUrl ? lastTitle : '');
           if (!title || !rawUrl) {
             skippedInvalid += 1;
             return;
           }
+          lastTitle = title;
 
           const epRaw = findRowField(normRow, ['tap', 'sotap', 'episode', 'ep', 'tentap', 'phan']);
           const typeRaw = findRowField(normRow, ['loai', 'loaiphim', 'type']);
@@ -1170,13 +1154,12 @@
                 <td>${escapeHtml(r.movieTitle)}</td>
                 <td>${escapeHtml(r.epLabel)}</td>
                 <td title="${escapeHtml(r.rawUrl)}">${escapeHtml(r.rawUrl)}</td>
-                <td>${escapeHtml(r.tags || '-')}</td>
               </tr>
             `
             )
             .join('') +
           (previewFlat.length > 30
-            ? `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);">... và ${previewFlat.length - 30} tập nữa ...</td></tr>`
+            ? `<tr><td colspan="3" style="text-align:center;color:var(--text-muted);">... và ${previewFlat.length - 30} tập nữa ...</td></tr>`
             : '');
 
         $('importPreviewSection').classList.remove('hidden');
