@@ -674,9 +674,36 @@ window.HybridPlayer = (function () {
           this.readSdkPosition(true);
           this.triggerSync(true);
 
+          const STEALTH_PREFS_KEY = 'hcs_stealth_prefs_v1';
+          const loadStealthPrefs = () => {
+            try {
+              const raw = localStorage.getItem(STEALTH_PREFS_KEY);
+              if (raw) return JSON.parse(raw);
+            } catch (e) {
+              // Ignore storage errors
+            }
+            return null;
+          };
+          const saveStealthPrefs = (patch) => {
+            if (!isStealth) return;
+            try {
+              const cur = loadStealthPrefs() || {};
+              localStorage.setItem(STEALTH_PREFS_KEY, JSON.stringify(Object.assign(cur, patch)));
+            } catch (e) {
+              // Ignore storage errors
+            }
+          };
+
+          const savedPrefs = isStealth ? loadStealthPrefs() : null;
+          const availW = window.screen.availWidth || 1280;
+          const availH = window.screen.availHeight || 720;
           const isNativeMode = this.mode === 'native' && Boolean(this.nativeVideo);
-          const pipWidth = isStealth ? 410 : 520;
-          const pipHeight = isStealth ? 275 : 340;
+          const pipWidth = isStealth
+            ? Math.min(Math.max(260, Number(savedPrefs && savedPrefs.winW) || 410), Math.max(320, availW - 40))
+            : 520;
+          const pipHeight = isStealth
+            ? Math.min(Math.max(180, Number(savedPrefs && savedPrefs.winH) || 275), Math.max(240, availH - 60))
+            : 340;
           const videoUrl = this.episode ? (this.episode.canonical_url || this.episode.raw_url) : '';
 
           if (!isNativeMode && this.fbVideo) {
@@ -690,8 +717,12 @@ window.HybridPlayer = (function () {
           let pipWin = null;
           if (isStealth) {
             // Normal Chrome mini popup (NOT pinned on top — behaves like any normal Windows app window!)
-            const left = Math.max(40, (window.screen.availWidth || 1280) - pipWidth - 36);
-            const top = Math.max(40, (window.screen.availHeight || 720) - pipHeight - 60);
+            const defaultLeft = Math.max(40, availW - pipWidth - 36);
+            const defaultTop = Math.max(40, availH - pipHeight - 60);
+            const savedX = savedPrefs && typeof savedPrefs.winX === 'number' ? savedPrefs.winX : defaultLeft;
+            const savedY = savedPrefs && typeof savedPrefs.winY === 'number' ? savedPrefs.winY : defaultTop;
+            const left = Math.min(Math.max(0, Math.round(savedX)), Math.max(0, availW - pipWidth));
+            const top = Math.min(Math.max(0, Math.round(savedY)), Math.max(0, availH - pipHeight));
             if (!isNativeMode) {
               const basePath = window.location.pathname.endsWith('/')
                 ? window.location.pathname
@@ -954,11 +985,52 @@ window.HybridPlayer = (function () {
           pipWin.document.body.appendChild(bar);
 
           const opacityLevels = [1, 0.72, 0.42, 0.22];
-          const stealthState = { opacityIdx: isStealth ? 1 : 0, autoFade: isStealth, grayscale: isStealth, bossActive: false, mouseInside: true };
+          const initOpacityIdx =
+            isStealth && savedPrefs && Number.isInteger(savedPrefs.opacityIdx) && savedPrefs.opacityIdx >= 0 && savedPrefs.opacityIdx < opacityLevels.length
+              ? savedPrefs.opacityIdx
+              : (isStealth ? 1 : 0);
+          const initAutoFade =
+            isStealth && savedPrefs && typeof savedPrefs.autoFade === 'boolean'
+              ? savedPrefs.autoFade
+              : isStealth;
+          const initGrayscale =
+            isStealth && savedPrefs && typeof savedPrefs.grayscale === 'boolean'
+              ? savedPrefs.grayscale
+              : isStealth;
+
+          const stealthState = {
+            opacityIdx: initOpacityIdx,
+            autoFade: initAutoFade,
+            grayscale: initGrayscale,
+            bossActive: false,
+            mouseInside: true
+          };
           const btnBoss = bar.querySelector('[data-pip-act="boss"]');
           const btnOpacity = bar.querySelector('[data-pip-act="opacity"]');
           const btnAutoFade = bar.querySelector('[data-pip-act="autofade"]');
           const btnGray = bar.querySelector('[data-pip-act="gray"]');
+
+          const persistStealthToggles = () => {
+            saveStealthPrefs({
+              opacityIdx: stealthState.opacityIdx,
+              autoFade: stealthState.autoFade,
+              grayscale: stealthState.grayscale
+            });
+          };
+
+          const persistWindowBounds = () => {
+            if (!isStealth || !pipWin || pipWin.closed) return;
+            const w = Math.round(pipWin.innerWidth || 0);
+            const h = Math.round(pipWin.innerHeight || 0);
+            if (w >= 240 && h >= 160) {
+              saveStealthPrefs({
+                winW: w,
+                winH: h,
+                winX: Math.round(pipWin.screenX || 0),
+                winY: Math.round(pipWin.screenY || 0)
+              });
+            }
+          };
 
           const applyStealthVisuals = () => {
             const baseOpacity = opacityLevels[stealthState.opacityIdx];
@@ -973,42 +1045,100 @@ window.HybridPlayer = (function () {
             btnBoss.classList.toggle('active', stealthState.bossActive);
           };
 
-          const togglePipBossMode = () => {
-            stealthState.bossActive = !stealthState.bossActive;
-            if (stealthState.bossActive) {
+          let isRestoring = false;
+          const stealthReadyAt = Date.now() + 900;
+          let suppressAutoBossUntil = 0;
+
+          const setPipBossMode = (active, opts = {}) => {
+            if (stealthState.bossActive === active) return;
+            stealthState.bossActive = active;
+            if (active) {
               if (window.BossDisguise) {
                 const sheet = window.BossDisguise.generateRandom({ compact: true });
                 bossMask.innerHTML = sheet.html;
                 pipWin.document.title = sheet.title;
               } else {
-                pipWin.document.title = 'Q4_KPI_Monitor.xlsx';
+                pipWin.document.title = 'Q4_KPI_Monitor.xlsx - Excel';
               }
-              this.pauseAndPush();
+              if (!opts.skipPause) {
+                this.pauseAndPush();
+              }
             } else {
               pipWin.document.title = titleText;
+              suppressAutoBossUntil = Date.now() + 450;
+              if (opts.autoResume && this.nativeVideo && this.nativeVideo.paused && !this.nativeVideo.ended) {
+                this.nativeVideo.play().catch(() => {});
+              }
             }
             bossMask.classList.toggle('hidden', !stealthState.bossActive);
             applyStealthVisuals();
           };
 
+          const togglePipBossMode = () => {
+            setPipBossMode(!stealthState.bossActive, { autoResume: true });
+          };
+
+          const onStealthVideoPause = () => {
+            if (!isStealth || isRestoring || stealthState.bossActive) return;
+            if (Date.now() < stealthReadyAt || Date.now() < suppressAutoBossUntil) return;
+            if (this.nativeVideo && this.nativeVideo.seeking) return;
+            setPipBossMode(true, { skipPause: true });
+          };
+
+          if (isStealth && this.nativeVideo) {
+            this.nativeVideo.addEventListener('pause', onStealthVideoPause);
+          }
+
           btnBoss.addEventListener('click', togglePipBossMode);
           bossMask.addEventListener('click', togglePipBossMode);
-          btnOpacity.addEventListener('click', () => { stealthState.opacityIdx = (stealthState.opacityIdx + 1) % opacityLevels.length; applyStealthVisuals(); });
-          btnAutoFade.addEventListener('click', () => { stealthState.autoFade = !stealthState.autoFade; applyStealthVisuals(); });
-          btnGray.addEventListener('click', () => { stealthState.grayscale = !stealthState.grayscale; applyStealthVisuals(); });
+          btnOpacity.addEventListener('click', () => {
+            stealthState.opacityIdx = (stealthState.opacityIdx + 1) % opacityLevels.length;
+            applyStealthVisuals();
+            persistStealthToggles();
+          });
+          btnAutoFade.addEventListener('click', () => {
+            stealthState.autoFade = !stealthState.autoFade;
+            applyStealthVisuals();
+            persistStealthToggles();
+          });
+          btnGray.addEventListener('click', () => {
+            stealthState.grayscale = !stealthState.grayscale;
+            applyStealthVisuals();
+            persistStealthToggles();
+          });
           bar.querySelector('[data-pip-act="return"]').addEventListener('click', () => pipWin.close());
           pipWin.document.addEventListener('mouseenter', () => { stealthState.mouseInside = true; applyStealthVisuals(); });
           pipWin.document.addEventListener('mouseleave', () => { stealthState.mouseInside = false; applyStealthVisuals(); });
           pipWin.document.addEventListener('keydown', (ev) => {
-            if (ev.key === 'Escape' || ev.key === 'x' || ev.key === 'X') { ev.preventDefault(); togglePipBossMode(); }
+            if (ev.key === 'Escape' || ev.key === 'x' || ev.key === 'X') {
+              ev.preventDefault();
+              togglePipBossMode();
+            } else if ((ev.key === ' ' || ev.code === 'Space') && stealthState.bossActive) {
+              ev.preventDefault();
+              setPipBossMode(false, { autoResume: true });
+            }
           });
+
+          let resizeSaveTimer = null;
+          if (isStealth) {
+            pipWin.addEventListener('resize', () => {
+              clearTimeout(resizeSaveTimer);
+              resizeSaveTimer = setTimeout(persistWindowBounds, 250);
+            });
+          }
           applyStealthVisuals();
 
           if (placeholderEl) placeholderEl.classList.remove('hidden');
           if (options.onToggle) options.onToggle(true, isStealth);
 
           const restoreFromPip = () => {
-            if (!this.docPipWindow) return;
+            if (!this.docPipWindow || isRestoring) return;
+            isRestoring = true;
+            clearTimeout(resizeSaveTimer);
+            persistWindowBounds();
+            if (this.nativeVideo) {
+              this.nativeVideo.removeEventListener('pause', onStealthVideoPause);
+            }
             const shouldResumeBack = this.nativeVideo && !this.nativeVideo.paused;
             stageEl.style.opacity = '';
             stageEl.style.filter = '';
@@ -1032,7 +1162,7 @@ window.HybridPlayer = (function () {
             ok: true,
             active: true,
             message: isStealth
-              ? '🥷 Đã mở Cửa sổ Mini Ẩn mình (bị app khác đè lên tự nhiên, bấm Esc hiện Excel ngẫu nhiên)!'
+              ? '🥷 Đã mở Cửa sổ Ẩn mình (tự nhớ cấu hình, cứ Pause là hiện Excel giả ngay!)'
               : '🖼 Đã mở cửa sổ nổi Chrome (PiP)!'
           };
         } catch (e) {

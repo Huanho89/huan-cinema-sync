@@ -199,8 +199,9 @@
       const isStealth = qp.get('stealth') === '1';
       const isStandalone = qp.get('standalone') === '1';
       const customTitle = qp.get('title') || 'Huan Cinema Sync';
+      const stealthDefaultTitle = 'BaoCao_Q4_2026.xlsx - Excel';
 
-      document.title = isStealth ? 'Q4_Notes_Workspace' : customTitle;
+      document.title = isStealth ? stealthDefaultTitle : customTitle;
 
       const mediaHost = document.getElementById('mediaHost');
       const loadingTip = document.getElementById('loadingTip');
@@ -303,6 +304,9 @@
                       notifyParent('hcs_pip_sync', { force: true, reason: 'pause' });
                     }
                   } catch (e) {}
+                  if (isStealth && !stealth.bossActive && Date.now() > suppressAutoBossUntil) {
+                    setBossMode(true, { skipPause: true });
+                  }
                 });
 
                 clearInterval(pollTimer);
@@ -345,15 +349,58 @@
         document.body.appendChild(s);
       }
 
-      // Stealth Controls
+      // Stealth Controls (persisted via localStorage)
+      const STEALTH_PREFS_KEY = 'hcs_stealth_prefs_v1';
+      function loadStealthPrefs() {
+        try {
+          const raw = localStorage.getItem(STEALTH_PREFS_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        return null;
+      }
+      function saveStealthPrefs(patch) {
+        if (!isStealth) return;
+        try {
+          const cur = loadStealthPrefs() || {};
+          localStorage.setItem(STEALTH_PREFS_KEY, JSON.stringify(Object.assign(cur, patch)));
+        } catch (e) {}
+      }
+
       const opacityLevels = [1, 0.72, 0.42, 0.22];
+      const savedPrefs = isStealth ? loadStealthPrefs() : null;
       const stealth = {
-        opacityIdx: isStealth ? 1 : 0,
-        autoFade: isStealth,
-        grayscale: isStealth,
+        opacityIdx:
+          isStealth && savedPrefs && Number.isInteger(savedPrefs.opacityIdx) && savedPrefs.opacityIdx >= 0 && savedPrefs.opacityIdx < opacityLevels.length
+            ? savedPrefs.opacityIdx
+            : (isStealth ? 1 : 0),
+        autoFade: isStealth && savedPrefs && typeof savedPrefs.autoFade === 'boolean' ? savedPrefs.autoFade : isStealth,
+        grayscale: isStealth && savedPrefs && typeof savedPrefs.grayscale === 'boolean' ? savedPrefs.grayscale : isStealth,
         bossActive: false,
         mouseInside: true
       };
+      let suppressAutoBossUntil = 0;
+
+      function persistToggles() {
+        saveStealthPrefs({
+          opacityIdx: stealth.opacityIdx,
+          autoFade: stealth.autoFade,
+          grayscale: stealth.grayscale
+        });
+      }
+
+      function persistBounds() {
+        if (!isStealth || !isStandalone) return;
+        const w = Math.round(window.innerWidth || 0);
+        const h = Math.round(window.innerHeight || 0);
+        if (w >= 240 && h >= 160) {
+          saveStealthPrefs({
+            winW: w,
+            winH: h,
+            winX: Math.round(window.screenX || 0),
+            winY: Math.round(window.screenY || 0)
+          });
+        }
+      }
 
       function applyVisuals() {
         const baseOp = opacityLevels[stealth.opacityIdx];
@@ -376,30 +423,37 @@
         document.head.appendChild(bdStyle);
       }
 
-      function toggleBoss() {
-        stealth.bossActive = !stealth.bossActive;
+      function setBossMode(active, opts) {
+        opts = opts || {};
+        if (stealth.bossActive === active) return;
+        stealth.bossActive = active;
         if (stealth.bossActive) {
           if (window.BossDisguise) {
             const sheet = window.BossDisguise.generateRandom({ compact: true });
             bossMask.innerHTML = sheet.html;
             document.title = sheet.title;
           } else {
-            document.title = 'Q4_KPI_Monitor.xlsx';
+            document.title = 'Q4_KPI_Monitor.xlsx - Excel';
           }
-          if (fbVideo) {
-            try {
-              const p = Math.floor(fbVideo.getCurrentPosition() || 0);
-              if (p > 0) currentSec = p;
-              fbVideo.pause();
-            } catch (e) {}
-            notifyParent('hcs_pip_sync', { force: true, reason: 'pause' });
-          } else if (fallbackIframe) {
-            fallbackIframe.dataset.savedSrc = fallbackIframe.src;
-            fallbackIframe.src = 'about:blank';
+          if (!opts.skipPause) {
+            if (fbVideo) {
+              try {
+                const p = Math.floor(fbVideo.getCurrentPosition() || 0);
+                if (p > 0) currentSec = p;
+                fbVideo.pause();
+              } catch (e) {}
+              notifyParent('hcs_pip_sync', { force: true, reason: 'pause' });
+            } else if (fallbackIframe) {
+              fallbackIframe.dataset.savedSrc = fallbackIframe.src;
+              fallbackIframe.src = 'about:blank';
+            }
           }
         } else {
-          document.title = isStealth ? 'Q4_Notes_Workspace' : customTitle;
-          if (fallbackIframe && fallbackIframe.dataset.savedSrc) {
+          document.title = isStealth ? stealthDefaultTitle : customTitle;
+          suppressAutoBossUntil = Date.now() + 500;
+          if (opts.autoResume && fbVideo) {
+            try { fbVideo.play(); } catch (e) {}
+          } else if (fallbackIframe && fallbackIframe.dataset.savedSrc) {
             fallbackIframe.src = fallbackIframe.dataset.savedSrc;
           }
         }
@@ -407,19 +461,26 @@
         applyVisuals();
       }
 
+      function toggleBoss() {
+        setBossMode(!stealth.bossActive, { autoResume: true });
+      }
+
       btnBoss.addEventListener('click', toggleBoss);
       bossMask.addEventListener('click', toggleBoss);
       btnOpacity.addEventListener('click', () => {
         stealth.opacityIdx = (stealth.opacityIdx + 1) % opacityLevels.length;
         applyVisuals();
+        persistToggles();
       });
       btnAutoFade.addEventListener('click', () => {
         stealth.autoFade = !stealth.autoFade;
         applyVisuals();
+        persistToggles();
       });
       btnGray.addEventListener('click', () => {
         stealth.grayscale = !stealth.grayscale;
         applyVisuals();
+        persistToggles();
       });
       btnDetach.addEventListener('click', () => {
         const popupUrl = window.location.pathname + '?' + new URLSearchParams({
@@ -455,9 +516,18 @@
         if (ev.key === 'Escape' || ev.key === 'x' || ev.key === 'X') {
           ev.preventDefault();
           toggleBoss();
+        } else if ((ev.key === ' ' || ev.code === 'Space') && stealth.bossActive) {
+          ev.preventDefault();
+          setBossMode(false, { autoResume: true });
         }
       });
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(persistBounds, 250);
+      });
       window.addEventListener('pagehide', () => {
+        persistBounds();
         if (fbVideo) {
           try {
             const p = Math.floor(fbVideo.getCurrentPosition() || 0);

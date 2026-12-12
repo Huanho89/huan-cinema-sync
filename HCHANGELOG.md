@@ -4,6 +4,18 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.7.1] - 2026-12-12
+
+### Added
+- **Tự động hiện bảng Excel giả mỗi khi Pause trong `🥷 Cửa sổ Ẩn mình` (v2.7.1):**
+  - Bất kỳ khi nào tạm dừng video (bấm nút Pause, phím `Space`, chạm tai nghe Bluetooth, hoặc hết tập) trong chế độ `Cửa sổ Ẩn mình`, giao diện sẽ lập tức bật ngay 1 trong 4 mẫu bảng tính Excel ngẫu nhiên y hệt khi bấm `Esc` ([player.js](file:///d:/xem phim link FB/docs/js/player.js), [pip.html](file:///d:/xem phim link FB/docs/pip.html)).
+  - Khi bấm chuột vào bảng Excel (hoặc bấm lại `Esc` / `Space`), lớp Excel biến mất và video tự động phát tiếp mượt mà (có bộ lọc chống nháy khi đang kéo thanh tua `seeking`).
+- **Tự động ghi nhớ toàn bộ cấu hình Ẩn mình (`localStorage`):**
+  - Tự lưu và khôi phục nguyên vẹn các cài đặt cá nhân qua khóa `hcs_stealth_prefs_v1`: mức độ mờ (`100% / 72% / 42% / 22%`), bật/tắt **Đen trắng** (`Data_Q4`), bật/tắt **Tự mờ khi rời chuột** (`Chi tiết`), và cả **kích thước + vị trí cửa sổ mini** lần cuối bạn kéo ([player.js](file:///d:/xem phim link FB/docs/js/player.js), [pip.html](file:///d:/xem phim link FB/docs/pip.html)); nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.7.1`.
+  - **Developer**: Dùng chung `hcs_stealth_prefs_v1` cho cả luồng HTML5 Native lẫn Facebook Embed; gỡ sạch listener `pause` khi đóng popup để không rò rỉ sang tab chính.
+  - **PM**: Giảm thao tác lặp lại mỗi lần mở cửa sổ ẩn mình và tăng tốc độ che giấu khi tạm dừng đột xuất (kể cả bằng tai nghe không dây).
+  - **Người dùng cuối**: Chỉ cần chỉnh `%`, đen trắng, tự mờ và kéo cửa sổ về góc ưng ý 1 lần duy nhất; cứ bấm Pause là màn hình tự biến thành bảng Excel ngay lập tức.
+
 ## [2.7.0] - 2026-12-12
 
 ### Changed
