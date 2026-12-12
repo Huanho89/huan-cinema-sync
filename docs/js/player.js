@@ -666,9 +666,26 @@ window.HybridPlayer = (function () {
           this.readSdkPosition(true);
           this.triggerSync(true);
 
+          const isNativeMode = this.mode === 'native' && Boolean(this.nativeVideo);
+          const pipWidth = isStealth ? 380 : 520;
+          const pipHeight = isStealth ? 250 : 332;
+          const videoUrl = this.episode ? (this.episode.canonical_url || this.episode.raw_url) : '';
+          const embedSrc = videoUrl
+            ? `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(videoUrl)}&show_text=false&width=${pipWidth}&autoplay=true`
+            : '';
+
+          // Pause main tab FB player before launching standalone iframe inside PiP so audio doesn't double
+          if (!isNativeMode && this.fbVideo) {
+            try {
+              this.fbVideo.pause();
+            } catch (e) {
+              // Ignore pause errors
+            }
+          }
+
           const pipWin = await window.documentPictureInPicture.requestWindow({
-            width: isStealth ? 360 : 520,
-            height: isStealth ? 236 : 332
+            width: pipWidth,
+            height: pipHeight
           });
           this.docPipWindow = pipWin;
 
@@ -684,9 +701,9 @@ window.HybridPlayer = (function () {
             }
             .pip-stage-wrap {
               position: relative; flex: 1; width: 100%; min-height: 0;
-              background: #0b0c0e; overflow: hidden;
+              background: #000; overflow: hidden;
             }
-            .player-stage {
+            .pip-media-box, .player-stage {
               position: relative; width: 100%; height: 100%;
               background: #000; overflow: hidden;
               transition: opacity 0.2s ease, filter 0.2s ease;
@@ -721,7 +738,7 @@ window.HybridPlayer = (function () {
               height: 30px; padding: 0 6px;
               background: #14161a; border-top: 1px solid rgba(255,255,255,0.08);
               display: flex; align-items: center; justify-content: space-between; gap: 4px;
-              opacity: 0.35; transition: opacity 0.2s ease;
+              opacity: 0.45; transition: opacity 0.2s ease;
             }
             body:hover .pip-bar { opacity: 1; }
             .pip-bar-group { display: flex; align-items: center; gap: 4px; }
@@ -741,10 +758,31 @@ window.HybridPlayer = (function () {
           pipWin.document.head.appendChild(style);
           pipWin.document.title = titleText;
 
-          // Wrapper holding #playerStage + Boss Disguise mask
           const wrap = pipWin.document.createElement('div');
           wrap.className = 'pip-stage-wrap';
-          wrap.appendChild(stageEl);
+
+          let mediaTarget = null;
+          let pipIframe = null;
+
+          if (isNativeMode) {
+            // HTML5 <video> moves across documents seamlessly without reloading!
+            wrap.appendChild(stageEl);
+            mediaTarget = stageEl;
+          } else {
+            // Standalone Facebook Video Plugin iframe works reliably inside Document PiP (unlike XFBML which fails on about:blank)
+            const mediaBox = pipWin.document.createElement('div');
+            mediaBox.className = 'pip-media-box';
+            pipIframe = pipWin.document.createElement('iframe');
+            pipIframe.src = embedSrc;
+            pipIframe.setAttribute('allow', 'autoplay; fullscreen; clipboard-write; encrypted-media; picture-in-picture; web-share');
+            pipIframe.setAttribute('allowfullscreen', 'true');
+            pipIframe.setAttribute('scrolling', 'no');
+            mediaBox.appendChild(pipIframe);
+            wrap.appendChild(mediaBox);
+            mediaTarget = mediaBox;
+            // Hide main stage while PiP is active so user focuses on placeholder
+            stageEl.classList.add('hidden');
+          }
 
           const bossMask = pipWin.document.createElement('div');
           bossMask.className = 'pip-boss-mask hidden';
@@ -769,7 +807,7 @@ window.HybridPlayer = (function () {
           bar.className = 'pip-bar';
           bar.innerHTML = `
             <div class="pip-bar-group">
-              <button type="button" class="pip-btn pip-btn-boss" data-pip-act="boss" title="Ngụy trang bảng tính ngay (Esc)">📊 Ẩn (Esc)</button>
+              <button type="button" class="pip-btn pip-btn-boss" data-pip-act="boss" title="Ngụy trang bảng tính + Tắt tiếng ngay (Esc)">📊 Ẩn (Esc)</button>
               <button type="button" class="pip-btn" data-pip-act="opacity" title="Độ mờ video">👻 100%</button>
               <button type="button" class="pip-btn" data-pip-act="autofade" title="Tự mờ xuống 22% khi rê chuột ra ngoài">👁 Tự mờ</button>
               <button type="button" class="pip-btn" data-pip-act="gray" title="Chế độ đen trắng ít gây chú ý">◐ B&amp;W</button>
@@ -778,7 +816,6 @@ window.HybridPlayer = (function () {
           `;
           pipWin.document.body.appendChild(bar);
 
-          // Stealth state inside PiP window
           const opacityLevels = [1, 0.65, 0.35, 0.18];
           const stealthState = {
             opacityIdx: isStealth ? 1 : 0,
@@ -800,8 +837,10 @@ window.HybridPlayer = (function () {
             const effectiveGray =
               stealthState.grayscale || (stealthState.autoFade && !stealthState.mouseInside);
 
-            stageEl.style.opacity = String(effectiveOpacity);
-            stageEl.style.filter = effectiveGray ? 'grayscale(100%) contrast(0.88)' : '';
+            if (mediaTarget) {
+              mediaTarget.style.opacity = String(effectiveOpacity);
+              mediaTarget.style.filter = effectiveGray ? 'grayscale(100%) contrast(0.88)' : '';
+            }
 
             btnOpacity.textContent = `👻 ${Math.round(baseOpacity * 100)}%`;
             btnOpacity.classList.toggle('active', stealthState.opacityIdx > 0);
@@ -816,8 +855,11 @@ window.HybridPlayer = (function () {
             if (stealthState.bossActive) {
               pipWin.document.title = 'Q4_KPI_Monitor.xlsx';
               this.pauseAndPush();
+              // Instantly silence Facebook iframe audio too!
+              if (pipIframe) pipIframe.src = 'about:blank';
             } else {
               pipWin.document.title = titleText;
+              if (pipIframe && embedSrc) pipIframe.src = embedSrc;
             }
             applyStealthVisuals();
           };
@@ -858,15 +900,19 @@ window.HybridPlayer = (function () {
           if (placeholderEl) placeholderEl.classList.remove('hidden');
           if (options.onToggle) options.onToggle(true, isStealth);
 
-          // Restore #playerStage cleanly & reset inline stealth styles on close
           pipWin.addEventListener('pagehide', () => {
-            stageEl.style.opacity = '';
-            stageEl.style.filter = '';
-            if (placeholderEl) {
-              placeholderEl.classList.add('hidden');
-              placeholderEl.after(stageEl);
+            if (isNativeMode) {
+              stageEl.style.opacity = '';
+              stageEl.style.filter = '';
+              if (placeholderEl) {
+                placeholderEl.classList.add('hidden');
+                placeholderEl.after(stageEl);
+              } else {
+                watchMainEl.prepend(stageEl);
+              }
             } else {
-              watchMainEl.prepend(stageEl);
+              if (placeholderEl) placeholderEl.classList.add('hidden');
+              stageEl.classList.remove('hidden');
             }
             this.docPipWindow = null;
             if (options.onToggle) options.onToggle(false, false);
@@ -876,7 +922,7 @@ window.HybridPlayer = (function () {
             ok: true,
             active: true,
             message: isStealth
-              ? '🥷 Đã bật PiP Ẩn mình (rê chuột ra tự mờ, bấm Esc ngụy trang bảng tính ngay!)'
+              ? '🥷 Đã bật PiP Ẩn mình (rê chuột ra tự mờ, bấm Esc ngụy trang & tắt tiếng ngay!)'
               : '🖼 Đã mở cửa sổ nổi Chrome (PiP) — Có sẵn nút 📊 Ẩn (Esc), 👻 Độ mờ, 👁 Tự mờ!'
           };
         } catch (e) {

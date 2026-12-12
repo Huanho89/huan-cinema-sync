@@ -1,4 +1,4 @@
-const CACHE_NAME = 'huan-cinema-sync-v2.5';
+const CACHE_NAME = 'huan-cinema-sync-v2.5.1';
 const ASSETS = [
   './',
   './index.html',

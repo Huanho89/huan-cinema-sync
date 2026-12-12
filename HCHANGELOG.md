@@ -4,6 +4,14 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.5.1] - 2026-12-12
+
+### Fixed
+- **Sửa lỗi cửa sổ Chrome Document PiP bị màn hình đen khi phát video Facebook Embed (v2.5.1):**
+  - **Developer**: Không di chuyển iframe XFBML (vốn phụ thuộc handshake `origin` nên chết đen khi sang `about:blank` của Document PiP) mà khởi tạo trực tiếp iframe `plugins/video.php?href=...&autoplay=true` độc lập bên trong cửa sổ PiP (trong khi HTML5 `<video>` vẫn chuyển trực tiếp không reload) trong [player.js](file:///d:/xem phim link FB/docs/js/player.js), đồng thời khi bấm Boss Key `Esc` sẽ ngắt hẳn nguồn iframe (`about:blank`) để **tắt âm thanh tức thì 100%**; nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.5.1`.
+  - **PM**: Khắc phục lỗi không phát hình trong cửa sổ nổi Chrome PiP & đảm bảo Boss Key im lặng tuyệt đối.
+  - **Người dùng cuối**: Cửa sổ PiP & PiP Ẩn mình hiển thị và phát video Facebook mượt mà ngay lập tức, bấm `Esc` vừa che màn hình vừa tắt tiếng tức thì.
+
 ## [2.5.0] - 2026-12-12
 
 ### Added
