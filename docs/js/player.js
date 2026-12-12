@@ -694,7 +694,12 @@ window.HybridPlayer = (function () {
             pipWin.document.head.appendChild(style);
             pipWin.document.title = titleText;
 
-            const pipUrl = new URL('./pip.html', window.location.href);
+            const basePath = window.location.pathname.endsWith('/')
+              ? window.location.pathname
+              : window.location.pathname.endsWith('.html')
+                ? window.location.pathname.replace(/[^/]+$/, '')
+                : window.location.pathname + '/';
+            const pipUrl = new URL(basePath + 'pip.html', window.location.origin);
             pipUrl.searchParams.set('href', videoUrl);
             pipUrl.searchParams.set('t', String(Math.floor(this.currentSec || 0)));
             pipUrl.searchParams.set('appId', getFbAppId() || '');

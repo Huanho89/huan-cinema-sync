@@ -4,6 +4,14 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.5.3] - 2026-12-12
+
+### Fixed
+- **Gia cố độ tin cậy tải `pip.html` & tự fallback iframe khi FB SDK không gắn khung (v2.5.3):**
+  - **Developer**: Sửa đường dẫn tuyệt đối tới `pip.html` trong [player.js](file:///d:/xem phim link FB/docs/js/player.js) (tránh lỗi 404 khi URL không có dấu `/` ở cuối), bổ sung kiểm tra chiều cao iframe sau 3.8 giây để tự động chuyển sang `renderIframeFallback()` trong [pip.html](file:///d:/xem phim link FB/docs/pip.html); nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.5.3`.
+  - **PM**: Đảm bảo bản triển khai `v2.5.3` được xác nhận hoàn tất trên GitHub Pages trước khi kiểm thử.
+  - **Người dùng cuối**: Khắc phục lỗi 404 tiềm ẩn và đảm bảo video hiển thị ổn định trong cửa sổ PiP Ẩn mình.
+
 ## [2.5.2] - 2026-12-12
 
 ### Fixed
