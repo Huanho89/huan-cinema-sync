@@ -1972,7 +1972,38 @@
       }
     });
 
-    // [v2.5] Dual & Stealth Picture-in-Picture + Main Tab Boss Key (X)
+    // [v2.5-v2.8] Dual & Stealth Mini Window + Seamless Episode Stepping + Main Tab Boss Key (X)
+    const stepActiveEpisode = (delta, opts = {}) => {
+      if (!state.activeMovieId) return { ok: false };
+      const eps = getEpisodesForMovie(state.activeMovieId);
+      const idx = eps.findIndex((e) => e.episode_id === state.activeEpisodeId);
+      const targetIdx = idx + delta;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= eps.length) {
+        return { ok: false };
+      }
+      const nextEp = eps[targetIdx];
+      if (player) player.triggerSync(true);
+      state.activeEpisodeId = nextEp.episode_id;
+      rememberSelectedEpisode(state.activeMovieId, state.activeEpisodeId);
+      if (opts.popupManaged) {
+        const devSuffix = nextEp.last_device_name ? ` • ${nextEp.last_device_name}` : '';
+        $('watchEpSubtitle').textContent = `${nextEp.title || 'Tập ' + nextEp.episode_number} • Mốc: ${formatTime(nextEp.current_time_sec || 0)}${devSuffix}`;
+        $('btnPrevEp').disabled = targetIdx <= 0;
+        $('btnNextEp').disabled = targetIdx >= eps.length - 1;
+        updateWatchHash();
+        renderRecapStrip();
+        renderWatchSidebar();
+      } else {
+        loadActiveEpisode();
+        renderWatchSidebar();
+      }
+      return {
+        ok: true,
+        episode: nextEp,
+        label: nextEp.title || `Tập ${nextEp.episode_number}`
+      };
+    };
+
     const triggerPiP = async (stealthMode = false) => {
       if (!player) return;
       const mov = state.movies.find((m) => m.movie_id === state.activeMovieId);
@@ -1983,6 +2014,7 @@
       const res = await player.requestPiP({
         title: titleText,
         stealth: Boolean(stealthMode),
+        onStepEpisode: (delta, opts) => stepActiveEpisode(delta, opts),
         onToggle: (isActive, wasStealth) => {
           const topBtn = $('btnTopPiP');
           const stealthBtn = $('btnStealthPiP');

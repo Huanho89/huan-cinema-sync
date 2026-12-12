@@ -113,26 +113,37 @@
     .pip-bar-group {
       display: flex;
       align-items: center;
-      gap: 2px;
+      gap: 1px;
       height: 100%;
+      min-width: 0;
+      overflow: hidden;
     }
-    .pip-tab-plus {
+    .pip-nav-arrow {
+      background: transparent;
+      border: none;
       color: #6b7280;
-      padding: 0 6px;
-      font-weight: 700;
-      font-size: 13px;
+      width: 18px;
+      height: 100%;
+      padding: 0;
+      font-size: 9px;
+      cursor: pointer;
+      display: inline-grid;
+      place-items: center;
+      flex-shrink: 0;
     }
+    .pip-nav-arrow:hover { background: #e5e7eb; color: #111827; }
     .pip-btn {
       background: transparent;
       color: #4b5563;
       border: none;
       border-top: 2px solid transparent;
       height: 100%;
-      padding: 0 8px;
-      font-size: 11px;
+      padding: 0 7px;
+      font-size: 10.5px;
       font-weight: 500;
       cursor: pointer;
       white-space: nowrap;
+      flex-shrink: 0;
     }
     .pip-btn:hover { background: #e5e7eb; color: #111827; }
     .pip-btn.active {
@@ -142,6 +153,21 @@
       border-top: 2px solid #107c41;
       border-left: 1px solid #d1d5db;
       border-right: 1px solid #d1d5db;
+    }
+    .pip-btn.mode-cover {
+      background: #ffffff;
+      color: #0078d4;
+      font-weight: 700;
+      border-top: 2px solid #0078d4;
+      border-left: 1px solid #d1d5db;
+      border-right: 1px solid #d1d5db;
+    }
+    .pip-status-msg {
+      max-width: 96px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 10px;
     }
     .pip-status-right {
       display: flex;
@@ -175,14 +201,16 @@
 
   <div class="pip-bar">
     <div class="pip-bar-group">
-      <span class="pip-tab-plus">+</span>
-      <button type="button" class="pip-btn" id="btnBoss" title="Ngụy trang bảng tính Excel ngay (Phím Esc)">Tổng hợp</button>
+      <button type="button" class="pip-nav-arrow" id="btnPrevEp" title="Tập trước (Phím P)">◀</button>
+      <button type="button" class="pip-nav-arrow" id="btnNextEp" title="Tập tiếp theo (Phím N)">▶</button>
+      <button type="button" class="pip-btn" id="btnBoss" title="Ngụy trang Excel/Word/Outlook/Notes ngay (Phím Esc)">Tổng hợp</button>
       <button type="button" class="pip-btn" id="btnAutoFade" title="Tự mờ khi rê chuột ra ngoài">Chi tiết</button>
       <button type="button" class="pip-btn" id="btnGray" title="Chế độ đen trắng (B&W)">Data_Q4</button>
+      <button type="button" class="pip-btn" id="btnAutoBlur" title="Tự ngụy trang khi chuyển app khác (Alt+Tab)">Log</button>
       <button type="button" class="pip-btn" id="btnDetach" title="Mở cửa sổ rời">View</button>
     </div>
     <div class="pip-status-right">
-      <span>Ready</span>
+      <span class="pip-status-msg" id="statusMsg">Ready</span>
       <button type="button" class="pip-zoom-btn" id="btnOpacity" title="Độ mờ video">100%</button>
       <button type="button" class="pip-zoom-btn" id="btnReturn" title="Đóng và quay về tab chính">⊞</button>
     </div>
@@ -210,8 +238,24 @@
       const btnOpacity = document.getElementById('btnOpacity');
       const btnAutoFade = document.getElementById('btnAutoFade');
       const btnGray = document.getElementById('btnGray');
+      const btnAutoBlur = document.getElementById('btnAutoBlur');
+      const btnPrevEp = document.getElementById('btnPrevEp');
+      const btnNextEp = document.getElementById('btnNextEp');
       const btnDetach = document.getElementById('btnDetach');
       const btnReturn = document.getElementById('btnReturn');
+      const statusMsg = document.getElementById('statusMsg');
+      const favLink = document.querySelector('link[rel="icon"]');
+      const defaultFavHref = favLink ? favLink.href : '';
+
+      let statusTimer = null;
+      function flashStatus(txt, ms) {
+        if (!statusMsg) return;
+        statusMsg.textContent = txt;
+        clearTimeout(statusTimer);
+        statusTimer = setTimeout(() => {
+          if (statusMsg) statusMsg.textContent = 'Ready';
+        }, ms || 1500);
+      }
 
       if (isStandalone) {
         btnDetach.classList.add('hidden');
@@ -309,6 +353,11 @@
                   }
                 });
 
+                fbVideo.subscribe('finishedPlaying', function () {
+                  notifyParent('hcs_pip_sync', { force: true, reason: 'finished' });
+                  notifyParent('hcs_pip_step_ep', { delta: 1 });
+                });
+
                 clearInterval(pollTimer);
                 pollTimer = setInterval(() => {
                   try {
@@ -368,6 +417,7 @@
 
       const opacityLevels = [1, 0.72, 0.42, 0.22];
       const savedPrefs = isStealth ? loadStealthPrefs() : null;
+      const validBlurModes = ['pause', 'cover', 'off'];
       const stealth = {
         opacityIdx:
           isStealth && savedPrefs && Number.isInteger(savedPrefs.opacityIdx) && savedPrefs.opacityIdx >= 0 && savedPrefs.opacityIdx < opacityLevels.length
@@ -375,16 +425,19 @@
             : (isStealth ? 1 : 0),
         autoFade: isStealth && savedPrefs && typeof savedPrefs.autoFade === 'boolean' ? savedPrefs.autoFade : isStealth,
         grayscale: isStealth && savedPrefs && typeof savedPrefs.grayscale === 'boolean' ? savedPrefs.grayscale : isStealth,
+        autoBlurMode: isStealth && savedPrefs && validBlurModes.includes(savedPrefs.autoBlurMode) ? savedPrefs.autoBlurMode : (isStealth ? 'pause' : 'off'),
         bossActive: false,
         mouseInside: true
       };
+      const readyAt = Date.now() + 1000;
       let suppressAutoBossUntil = 0;
 
       function persistToggles() {
         saveStealthPrefs({
           opacityIdx: stealth.opacityIdx,
           autoFade: stealth.autoFade,
-          grayscale: stealth.grayscale
+          grayscale: stealth.grayscale,
+          autoBlurMode: stealth.autoBlurMode
         });
       }
 
@@ -415,6 +468,8 @@
         btnAutoFade.classList.toggle('active', stealth.autoFade);
         btnGray.classList.toggle('active', stealth.grayscale);
         btnBoss.classList.toggle('active', stealth.bossActive);
+        btnAutoBlur.classList.toggle('active', stealth.autoBlurMode === 'pause');
+        btnAutoBlur.classList.toggle('mode-cover', stealth.autoBlurMode === 'cover');
       }
 
       if (window.BossDisguise) {
@@ -432,6 +487,7 @@
             const sheet = window.BossDisguise.generateRandom({ compact: true });
             bossMask.innerHTML = sheet.html;
             document.title = sheet.title;
+            if (favLink && sheet.favicon) favLink.href = sheet.favicon;
           } else {
             document.title = 'Q4_KPI_Monitor.xlsx - Excel';
           }
@@ -450,6 +506,7 @@
           }
         } else {
           document.title = isStealth ? stealthDefaultTitle : customTitle;
+          if (favLink && defaultFavHref) favLink.href = defaultFavHref;
           suppressAutoBossUntil = Date.now() + 500;
           if (opts.autoResume && fbVideo) {
             try { fbVideo.play(); } catch (e) {}
@@ -467,6 +524,14 @@
 
       btnBoss.addEventListener('click', toggleBoss);
       bossMask.addEventListener('click', toggleBoss);
+      btnPrevEp.addEventListener('click', () => {
+        flashStatus('Tập trước...', 1400);
+        notifyParent('hcs_pip_step_ep', { delta: -1 });
+      });
+      btnNextEp.addEventListener('click', () => {
+        flashStatus('Tập tiếp...', 1400);
+        notifyParent('hcs_pip_step_ep', { delta: 1 });
+      });
       btnOpacity.addEventListener('click', () => {
         stealth.opacityIdx = (stealth.opacityIdx + 1) % opacityLevels.length;
         applyVisuals();
@@ -482,6 +547,30 @@
         applyVisuals();
         persistToggles();
       });
+      btnAutoBlur.addEventListener('click', () => {
+        const order = ['pause', 'cover', 'off'];
+        stealth.autoBlurMode = order[(order.indexOf(stealth.autoBlurMode) + 1) % order.length];
+        applyVisuals();
+        persistToggles();
+        flashStatus(
+          stealth.autoBlurMode === 'pause'
+            ? 'Blur: Che+Dừng'
+            : stealth.autoBlurMode === 'cover'
+              ? 'Blur: Giữ tiếng'
+              : 'Blur: Tắt',
+          1600
+        );
+      });
+      if (isStealth) {
+        window.addEventListener('blur', () => {
+          if (stealth.bossActive || Date.now() < readyAt || Date.now() < suppressAutoBossUntil) return;
+          if (stealth.autoBlurMode === 'pause') {
+            setBossMode(true, { skipPause: false });
+          } else if (stealth.autoBlurMode === 'cover') {
+            setBossMode(true, { skipPause: true });
+          }
+        });
+      }
       btnDetach.addEventListener('click', () => {
         const popupUrl = window.location.pathname + '?' + new URLSearchParams({
           href: videoUrl,
@@ -519,6 +608,12 @@
         } else if ((ev.key === ' ' || ev.code === 'Space') && stealth.bossActive) {
           ev.preventDefault();
           setBossMode(false, { autoResume: true });
+        } else if (ev.key === 'n' || ev.key === 'N') {
+          ev.preventDefault();
+          notifyParent('hcs_pip_step_ep', { delta: 1 });
+        } else if (ev.key === 'p' || ev.key === 'P') {
+          ev.preventDefault();
+          notifyParent('hcs_pip_step_ep', { delta: -1 });
         }
       });
       let resizeTimer = null;

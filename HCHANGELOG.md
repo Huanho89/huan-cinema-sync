@@ -4,6 +4,18 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.8.0] - 2026-12-12
+
+### Added
+- **Gói nâng cấp toàn diện `🥷 Cửa sổ Ẩn mình Pro` (v2.8 — Gồm 4 tính năng 2, 4, 5, 6):**
+  - **#2 — Ẩn hoàn toàn thanh điều khiển video gốc (Zero-Chrome Stealth):** Tự động ẩn thanh Play/Pause/Seek nền đen của Chrome trong Cửa sổ Ẩn mình ([player.js](file:///d:/xem phim link FB/docs/js/player.js)), thay bằng điều khiển tàng hình: **Click chuột trái** = Pause & hiện ngụy trang ngay; **Cuộn con lăn chuột** = chỉnh âm lượng (`±6%`); **`Shift + Cuộn chuột`** = chỉnh độ mờ `%` mượt mà; **Đường kẻ xanh Excel siêu mảnh `2px`** dưới đáy bấm để tua nhanh; phím tắt `Space`/`K`, `←`/`→` (`±10s`), `↑`/`↓` (Vol), `[`/`]` (Tốc độ), `M` (Mute), `P`/`N` (Tập trước/sau); mọi phản hồi hiện kín đáo tại chữ `Ready` góc dưới.
+  - **#4 — Tự động ngụy trang khi chuyển app khác (`Auto-Boss on Blur / Alt+Tab`):** Thêm tab **`Log`** trên thanh Excel đáy cửa sổ (tự nhớ vào `localStorage`) xoay vòng 3 chế độ: **`Che + Dừng`** (mặc định an toàn nhất), **`Chỉ che hình (giữ tiếng tai nghe)`**, và **`Tắt`** ([player.js](file:///d:/xem phim link FB/docs/js/player.js), [pip.html](file:///d:/xem phim link FB/docs/pip.html)).
+  - **#5 — Chuyển tập liền mạch & Auto-Next ngay trong Cửa sổ Ẩn mình:** Thêm mũi tên cuộn sheet **`◀ ▶`** ở góc trái thanh đáy (và phím `P`/`N`) để chuyển tập trước/sau trực tiếp không cần về tab chính, đồng thời tự động nạp và phát tập tiếp theo khi xem hết tập ([app.js](file:///d:/xem phim link FB/docs/js/app.js), [player.js](file:///d:/xem phim link FB/docs/js/player.js), [pip.html](file:///d:/xem phim link FB/docs/pip.html)).
+  - **#6 — Ngụy trang đa ứng dụng văn phòng (7 mẫu ngẫu nhiên + đổi cả Favicon Taskbar):** Nâng cấp [boss-disguise.js](file:///d:/xem phim link FB/docs/js/boss-disguise.js) từ 4 mẫu Excel lên **7 mẫu ngẫu nhiên** (4 mẫu Excel + **Tờ trình/Báo cáo Microsoft Word** + **Email công việc Outlook** + **Biên bản họp/Checklist Notes**), tự động đổi luôn **biểu tượng Favicon (`X` xanh lá, `W` xanh đậm, `O` xanh dương, `N` xám)** và tiêu đề cửa sổ theo đúng ứng dụng đang ngụy trang; nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.8`.
+  - **Developer**: Tách `bindStealthVideo()` + `this.stealthHooks` giúp thay thế phần tử `<video>` khi chuyển tập/Auto-Next vẫn giữ nguyên chế độ Zero-Chrome và không rò rỉ event listener khi trả về tab chính.
+  - **PM**: Đạt trải nghiệm xem ẩn mình văn phòng trọn vẹn nhất — không lộ UI trình phát video, tự che khi `Alt+Tab`, xem liên tục cả bộ không phải quay về tab chính và ngụy trang đa dạng 4 loại phần mềm văn phòng.
+  - **Người dùng cuối**: Rê chuột vào cửa sổ không còn hiện thanh đen Chrome; chuyển sang app khác (`Alt+Tab`) tự biến thành Excel/Word/Outlook/Notes; hết tập tự chạy tiếp hoặc bấm `◀ ▶` chuyển tập ngay tại chỗ.
+
 ## [2.7.1] - 2026-12-12
 
 ### Added

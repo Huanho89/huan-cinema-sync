@@ -33,6 +33,8 @@ window.HybridPlayer = (function () {
       this.gainNode = null;
       this.audioBoost = 1;
       this.docPipWindow = null;
+      this.isStealthPopupActive = false;
+      this.stealthHooks = null;
       this.loadToken = 0;
 
       this.currentSec = 0;
@@ -218,7 +220,7 @@ window.HybridPlayer = (function () {
 
       const video = document.createElement('video');
       video.className = 'native-video-player';
-      video.controls = true;
+      video.controls = !this.isStealthPopupActive;
       video.playsInline = true;
       video.setAttribute('playsinline', 'true');
       video.setAttribute('webkit-playsinline', 'true');
@@ -227,6 +229,9 @@ window.HybridPlayer = (function () {
 
       this.nativeVideo = video;
       this.hostEl.appendChild(video);
+      if (this.isStealthPopupActive && this.stealthHooks && this.stealthHooks.onVideoReplaced) {
+        this.stealthHooks.onVideoReplaced(video);
+      }
 
       const loadSource = (idx) => {
         if (myToken !== this.loadToken) return;
@@ -253,6 +258,9 @@ window.HybridPlayer = (function () {
           } catch (e) {
             // Ignore seek errors
           }
+        }
+        if (this.isStealthPopupActive) {
+          video.play().catch(() => {});
         }
         this.emitTimeUpdate();
       });
@@ -301,6 +309,10 @@ window.HybridPlayer = (function () {
         this.currentSec = Math.floor(video.duration || this.currentSec);
         this.emitTimeUpdate();
         this.triggerSync(true, { isCompleted: true, reason: 'finished' });
+        if (this.isStealthPopupActive && this.stealthHooks && this.stealthHooks.onAutoNext) {
+          const advanced = this.stealthHooks.onAutoNext();
+          if (advanced) return;
+        }
         if (this.cb.onFinished) this.cb.onFinished();
       });
 
@@ -759,6 +771,19 @@ window.HybridPlayer = (function () {
                   this.currentSec = Math.floor(ev.data.currentSec);
                   this.emitTimeUpdate();
                   this.triggerSync(Boolean(ev.data.force), { reason: ev.data.reason || 'pip' });
+                } else if (ev.data.type === 'hcs_pip_step_ep' && options.onStepEpisode) {
+                  const stepRes = options.onStepEpisode(Number(ev.data.delta) || 1, { popupManaged: true });
+                  if (stepRes && stepRes.ok && stepRes.episode && this.docPipWindow && !this.docPipWindow.closed) {
+                    const nextUrl = new URL(basePath + 'pip.html', window.location.origin);
+                    nextUrl.searchParams.set('href', stepRes.episode.canonical_url || stepRes.episode.raw_url || '');
+                    nextUrl.searchParams.set('t', String(Math.floor(stepRes.episode.current_time_sec || 0)));
+                    nextUrl.searchParams.set('appId', getFbAppId() || '');
+                    nextUrl.searchParams.set('epId', stepRes.episode.episode_id || '');
+                    nextUrl.searchParams.set('title', titleText);
+                    nextUrl.searchParams.set('stealth', '1');
+                    nextUrl.searchParams.set('standalone', '1');
+                    this.docPipWindow.location.href = nextUrl.toString();
+                  }
                 }
               };
               window.addEventListener('message', onPopupMsg);
@@ -912,20 +937,23 @@ window.HybridPlayer = (function () {
             ${window.BossDisguise ? window.BossDisguise.STYLE_CSS : ''}
             /* Authentic Excel Sheet Tabs & Status Bar */
             .pip-bar {
-              height: 26px; padding: 0 6px;
+              height: 26px; padding: 0 5px;
               background: #f3f3f3; border-top: 1px solid #d1d5db;
               display: flex; align-items: center; justify-content: space-between; gap: 4px;
-              color: #4b5563; font-size: 11px;
+              color: #4b5563; font-size: 11px; flex-shrink: 0;
             }
-            .pip-bar-group { display: flex; align-items: center; gap: 2px; height: 100%; }
-            .pip-tab-plus {
-              color: #6b7280; padding: 0 6px; font-weight: 700; font-size: 13px;
+            .pip-bar-group { display: flex; align-items: center; gap: 1px; height: 100%; min-width: 0; overflow: hidden; }
+            .pip-nav-arrow {
+              background: transparent; border: none; color: #6b7280;
+              width: 18px; height: 100%; padding: 0; font-size: 9px;
+              cursor: pointer; display: inline-grid; place-items: center; flex-shrink: 0;
             }
+            .pip-nav-arrow:hover { background: #e5e7eb; color: #111827; }
             .pip-btn {
               background: transparent; color: #4b5563; border: none;
               border-top: 2px solid transparent;
-              height: 100%; padding: 0 9px; font-size: 11px; font-weight: 500;
-              cursor: pointer; white-space: nowrap;
+              height: 100%; padding: 0 7px; font-size: 10.5px; font-weight: 500;
+              cursor: pointer; white-space: nowrap; flex-shrink: 0;
             }
             .pip-btn:hover { background: #e5e7eb; color: #111827; }
             .pip-btn.active {
@@ -933,16 +961,38 @@ window.HybridPlayer = (function () {
               border-top: 2px solid #107c41;
               border-left: 1px solid #d1d5db; border-right: 1px solid #d1d5db;
             }
+            .pip-btn.mode-cover {
+              background: #ffffff; color: #0078d4; font-weight: 700;
+              border-top: 2px solid #0078d4;
+              border-left: 1px solid #d1d5db; border-right: 1px solid #d1d5db;
+            }
             .pip-status-right {
-              display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: #4b5563;
+              display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: #4b5563; flex-shrink: 0;
+            }
+            .pip-status-msg {
+              max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+              font-size: 10px; color: #4b5563;
             }
             .pip-zoom-btn {
               background: transparent; border: none; color: #374151;
               font-size: 10.5px; font-family: Consolas, monospace; cursor: pointer;
-              padding: 2px 5px; border-radius: 3px;
+              padding: 2px 4px; border-radius: 3px;
             }
             .pip-zoom-btn:hover { background: #e5e7eb; }
             .pip-zoom-btn.active { color: #107c41; font-weight: 700; }
+            /* Ultra-thin Excel-green hairline progress bar (Zero-Chrome Stealth) */
+            .pip-progress-hit {
+              position: absolute; left: 0; right: 0; bottom: 0; height: 8px; z-index: 25;
+              display: flex; align-items: flex-end; cursor: pointer; background: transparent;
+            }
+            .pip-progress-track {
+              width: 100%; height: 2px; background: rgba(255, 255, 255, 0.14);
+              transition: height 0.12s ease;
+            }
+            .pip-progress-hit:hover .pip-progress-track { height: 4px; }
+            .pip-progress-fill {
+              width: 0%; height: 100%; background: #107c41; transition: width 0.2s linear;
+            }
           `;
           pipWin.document.head.appendChild(style);
           pipWin.document.title = titleText;
@@ -951,6 +1001,13 @@ window.HybridPlayer = (function () {
           wrap.className = 'pip-stage-wrap';
           wrap.appendChild(stageEl);
 
+          const progressHit = pipWin.document.createElement('div');
+          progressHit.className = isStealth ? 'pip-progress-hit' : 'pip-progress-hit hidden';
+          progressHit.title = 'Click để tua nhanh';
+          progressHit.innerHTML = '<div class="pip-progress-track"><div class="pip-progress-fill"></div></div>';
+          wrap.appendChild(progressHit);
+          const progressFill = progressHit.querySelector('.pip-progress-fill');
+
           const bossMask = pipWin.document.createElement('div');
           bossMask.className = 'pip-boss-mask hidden';
           wrap.appendChild(bossMask);
@@ -958,6 +1015,9 @@ window.HybridPlayer = (function () {
 
           // Chrome auto-pauses HTML5 <video> when moving across documents -> resume AFTER attached to pipWin.document.body!
           if (this.nativeVideo) {
+            if (isStealth) {
+              this.nativeVideo.controls = false;
+            }
             this.nativeVideo.playbackRate = savedNativeRate || 1;
             if (savedNativeTime > 0 && Math.abs((this.nativeVideo.currentTime || 0) - savedNativeTime) > 2) {
               try { this.nativeVideo.currentTime = savedNativeTime; } catch (e) {}
@@ -971,14 +1031,16 @@ window.HybridPlayer = (function () {
           bar.className = 'pip-bar';
           bar.innerHTML = `
             <div class="pip-bar-group">
-              <span class="pip-tab-plus">+</span>
-              <button type="button" class="pip-btn" data-pip-act="boss" title="Ngụy trang bảng tính Excel ngay (Phím Esc)">Tổng hợp</button>
+              <button type="button" class="pip-nav-arrow" data-pip-act="prev-ep" title="Tập trước (Phím P)">◀</button>
+              <button type="button" class="pip-nav-arrow" data-pip-act="next-ep" title="Tập tiếp theo (Phím N)">▶</button>
+              <button type="button" class="pip-btn" data-pip-act="boss" title="Ngụy trang Excel/Word/Outlook/Notes ngay (Phím Esc)">Tổng hợp</button>
               <button type="button" class="pip-btn" data-pip-act="autofade" title="Tự mờ khi rê chuột ra ngoài">Chi tiết</button>
               <button type="button" class="pip-btn" data-pip-act="gray" title="Chế độ đen trắng (B&W)">Data_Q4</button>
+              <button type="button" class="pip-btn" data-pip-act="autoblur" title="Tự ngụy trang khi chuyển app khác (Alt+Tab): Dừng+Che / Chỉ che (giữ tiếng) / Tắt">Log</button>
             </div>
             <div class="pip-status-right">
-              <span>Ready</span>
-              <button type="button" class="pip-zoom-btn" data-pip-act="opacity" title="Chỉnh độ mờ video (100% / 72% / 42% / 22%)">100%</button>
+              <span class="pip-status-msg" data-pip-status>Ready</span>
+              <button type="button" class="pip-zoom-btn" data-pip-act="opacity" title="Chỉnh độ mờ video (Click hoặc giữ Shift + cuộn chuột)">100%</button>
               <button type="button" class="pip-zoom-btn" data-pip-act="return" title="Đưa video về tab chính">⊞</button>
             </div>
           `;
@@ -989,6 +1051,10 @@ window.HybridPlayer = (function () {
             isStealth && savedPrefs && Number.isInteger(savedPrefs.opacityIdx) && savedPrefs.opacityIdx >= 0 && savedPrefs.opacityIdx < opacityLevels.length
               ? savedPrefs.opacityIdx
               : (isStealth ? 1 : 0);
+          const initCustomOpacity =
+            isStealth && savedPrefs && typeof savedPrefs.customOpacity === 'number' && savedPrefs.customOpacity >= 0.15 && savedPrefs.customOpacity <= 1
+              ? savedPrefs.customOpacity
+              : null;
           const initAutoFade =
             isStealth && savedPrefs && typeof savedPrefs.autoFade === 'boolean'
               ? savedPrefs.autoFade
@@ -997,11 +1063,18 @@ window.HybridPlayer = (function () {
             isStealth && savedPrefs && typeof savedPrefs.grayscale === 'boolean'
               ? savedPrefs.grayscale
               : isStealth;
+          const validBlurModes = ['pause', 'cover', 'off'];
+          const initAutoBlur =
+            isStealth && savedPrefs && validBlurModes.includes(savedPrefs.autoBlurMode)
+              ? savedPrefs.autoBlurMode
+              : (isStealth ? 'pause' : 'off');
 
           const stealthState = {
             opacityIdx: initOpacityIdx,
+            customOpacity: initCustomOpacity,
             autoFade: initAutoFade,
             grayscale: initGrayscale,
+            autoBlurMode: initAutoBlur,
             bossActive: false,
             mouseInside: true
           };
@@ -1009,12 +1082,35 @@ window.HybridPlayer = (function () {
           const btnOpacity = bar.querySelector('[data-pip-act="opacity"]');
           const btnAutoFade = bar.querySelector('[data-pip-act="autofade"]');
           const btnGray = bar.querySelector('[data-pip-act="gray"]');
+          const btnAutoBlur = bar.querySelector('[data-pip-act="autoblur"]');
+          const statusMsgEl = bar.querySelector('[data-pip-status]');
+
+          let statusResetTimer = null;
+          const flashStatus = (msg, durationMs = 1500) => {
+            if (!statusMsgEl) return;
+            statusMsgEl.textContent = msg;
+            clearTimeout(statusResetTimer);
+            statusResetTimer = setTimeout(() => {
+              if (statusMsgEl) statusMsgEl.textContent = 'Ready';
+            }, durationMs);
+          };
+
+          const formatMiniTime = (sec) => {
+            const s = Math.max(0, Math.floor(sec || 0));
+            const h = Math.floor(s / 3600);
+            const m = Math.floor((s % 3600) / 60);
+            const r = s % 60;
+            const pad = (n) => String(n).padStart(2, '0');
+            return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
+          };
 
           const persistStealthToggles = () => {
             saveStealthPrefs({
               opacityIdx: stealthState.opacityIdx,
+              customOpacity: stealthState.customOpacity,
               autoFade: stealthState.autoFade,
-              grayscale: stealthState.grayscale
+              grayscale: stealthState.grayscale,
+              autoBlurMode: stealthState.autoBlurMode
             });
           };
 
@@ -1033,21 +1129,41 @@ window.HybridPlayer = (function () {
           };
 
           const applyStealthVisuals = () => {
-            const baseOpacity = opacityLevels[stealthState.opacityIdx];
+            const baseOpacity =
+              typeof stealthState.customOpacity === 'number'
+                ? stealthState.customOpacity
+                : opacityLevels[stealthState.opacityIdx];
             const effOp = stealthState.autoFade && !stealthState.mouseInside ? Math.min(baseOpacity, 0.25) : baseOpacity;
             const effGray = stealthState.grayscale || (stealthState.autoFade && !stealthState.mouseInside);
             stageEl.style.opacity = String(effOp);
             stageEl.style.filter = effGray ? 'grayscale(100%) contrast(0.9)' : '';
             btnOpacity.textContent = `${Math.round(baseOpacity * 100)}%`;
-            btnOpacity.classList.toggle('active', stealthState.opacityIdx > 0);
+            btnOpacity.classList.toggle('active', baseOpacity < 0.99);
             btnAutoFade.classList.toggle('active', stealthState.autoFade);
             btnGray.classList.toggle('active', stealthState.grayscale);
             btnBoss.classList.toggle('active', stealthState.bossActive);
+            btnAutoBlur.classList.toggle('active', stealthState.autoBlurMode === 'pause');
+            btnAutoBlur.classList.toggle('mode-cover', stealthState.autoBlurMode === 'cover');
+            btnAutoBlur.title =
+              stealthState.autoBlurMode === 'pause'
+                ? 'Chuyển app (Alt+Tab): Đang bật Che + Tạm dừng — Bấm để đổi'
+                : stealthState.autoBlurMode === 'cover'
+                  ? 'Chuyển app (Alt+Tab): Đang bật Chỉ che hình (giữ tiếng tai nghe) — Bấm để đổi'
+                  : 'Chuyển app (Alt+Tab): Đang tắt tự ngụy trang — Bấm để bật';
           };
 
           let isRestoring = false;
           const stealthReadyAt = Date.now() + 900;
           let suppressAutoBossUntil = 0;
+          let boundVideoEl = null;
+
+          const updateProgressHairline = () => {
+            if (!isStealth || !this.nativeVideo || !progressFill) return;
+            const dur = this.nativeVideo.duration || 0;
+            const cur = this.nativeVideo.currentTime || 0;
+            const pct = dur > 0 ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
+            progressFill.style.width = `${pct.toFixed(2)}%`;
+          };
 
           const setPipBossMode = (active, opts = {}) => {
             if (stealthState.bossActive === active) return;
@@ -1057,6 +1173,7 @@ window.HybridPlayer = (function () {
                 const sheet = window.BossDisguise.generateRandom({ compact: true });
                 bossMask.innerHTML = sheet.html;
                 pipWin.document.title = sheet.title;
+                if (sheet.favicon) favLink.href = sheet.favicon;
               } else {
                 pipWin.document.title = 'Q4_KPI_Monitor.xlsx - Excel';
               }
@@ -1065,6 +1182,7 @@ window.HybridPlayer = (function () {
               }
             } else {
               pipWin.document.title = titleText;
+              favLink.href = excelFaviconHref;
               suppressAutoBossUntil = Date.now() + 450;
               if (opts.autoResume && this.nativeVideo && this.nativeVideo.paused && !this.nativeVideo.ended) {
                 this.nativeVideo.play().catch(() => {});
@@ -1085,13 +1203,116 @@ window.HybridPlayer = (function () {
             setPipBossMode(true, { skipPause: true });
           };
 
+          const onStealthVideoClick = (ev) => {
+            if (!isStealth || isRestoring || stealthState.bossActive) return;
+            if (ev.target && ev.target.closest && ev.target.closest('.pip-progress-hit')) return;
+            ev.preventDefault();
+            if (this.nativeVideo) {
+              if (this.nativeVideo.paused) {
+                this.nativeVideo.play().catch(() => {});
+              } else {
+                this.nativeVideo.pause();
+              }
+            }
+          };
+
+          const bindStealthVideo = (vid) => {
+            if (boundVideoEl && boundVideoEl !== vid) {
+              boundVideoEl.removeEventListener('pause', onStealthVideoPause);
+              boundVideoEl.removeEventListener('click', onStealthVideoClick);
+              boundVideoEl.removeEventListener('timeupdate', updateProgressHairline);
+            }
+            boundVideoEl = vid || null;
+            if (!isStealth || !boundVideoEl) return;
+            boundVideoEl.controls = false;
+            boundVideoEl.addEventListener('pause', onStealthVideoPause);
+            boundVideoEl.addEventListener('click', onStealthVideoClick);
+            boundVideoEl.addEventListener('timeupdate', updateProgressHairline);
+            updateProgressHairline();
+          };
+
+          const triggerStepEpisode = (delta, isAutoNext = false) => {
+            if (!options.onStepEpisode) return false;
+            suppressAutoBossUntil = Date.now() + 2600;
+            const stepRes = options.onStepEpisode(delta, { autoPlayInStealth: true, isAutoNext });
+            if (stepRes && stepRes.ok) {
+              if (stealthState.bossActive && !isAutoNext) {
+                setPipBossMode(false, { autoResume: false });
+              }
+              flashStatus(stepRes.label ? `${stepRes.label}...` : 'Đang chuyển tập...', 2200);
+              return true;
+            }
+            if (!isAutoNext) {
+              flashStatus(delta > 0 ? 'Đã tập cuối' : 'Đang tập đầu', 1500);
+            }
+            return false;
+          };
+
+          this.isStealthPopupActive = isStealth;
+          this.stealthHooks = isStealth
+            ? {
+                onVideoReplaced: (newVid) => {
+                  suppressAutoBossUntil = Date.now() + 1400;
+                  bindStealthVideo(newVid);
+                },
+                onAutoNext: () => triggerStepEpisode(1, true)
+              }
+            : null;
+
           if (isStealth && this.nativeVideo) {
-            this.nativeVideo.addEventListener('pause', onStealthVideoPause);
+            bindStealthVideo(this.nativeVideo);
           }
+
+          // Click on 2px Excel-green progress hairline to seek cleanly
+          progressHit.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            if (!this.nativeVideo || !this.nativeVideo.duration) return;
+            const rect = progressHit.getBoundingClientRect();
+            const ratio = Math.min(1, Math.max(0, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+            const targetSec = ratio * this.nativeVideo.duration;
+            this.seekLockUntil = Date.now() + 1200;
+            try {
+              this.nativeVideo.currentTime = targetSec;
+              this.currentSec = Math.floor(targetSec);
+              this.emitTimeUpdate();
+              updateProgressHairline();
+              flashStatus(formatMiniTime(targetSec), 1200);
+            } catch (e) {}
+          });
+
+          // Wheel on video: Volume ±6%, or Shift + Wheel: smooth Opacity adjustment!
+          wrap.addEventListener(
+            'wheel',
+            (ev) => {
+              if (!isStealth || stealthState.bossActive) return;
+              ev.preventDefault();
+              const stepDir = ev.deltaY < 0 ? 1 : -1;
+              if (ev.shiftKey) {
+                const curOp =
+                  typeof stealthState.customOpacity === 'number'
+                    ? stealthState.customOpacity
+                    : opacityLevels[stealthState.opacityIdx];
+                const nextOp = Math.min(1, Math.max(0.15, Math.round((curOp + stepDir * 0.08) * 100) / 100));
+                stealthState.customOpacity = nextOp;
+                applyStealthVisuals();
+                persistStealthToggles();
+                flashStatus(`Op ${Math.round(nextOp * 100)}%`, 1200);
+              } else if (this.nativeVideo) {
+                const nextVol = Math.min(1, Math.max(0, Math.round((this.nativeVideo.volume + stepDir * 0.06) * 100) / 100));
+                this.nativeVideo.muted = false;
+                this.nativeVideo.volume = nextVol;
+                flashStatus(`Vol ${Math.round(nextVol * 100)}%`, 1200);
+              }
+            },
+            { passive: false }
+          );
 
           btnBoss.addEventListener('click', togglePipBossMode);
           bossMask.addEventListener('click', togglePipBossMode);
+          bar.querySelector('[data-pip-act="prev-ep"]').addEventListener('click', () => triggerStepEpisode(-1, false));
+          bar.querySelector('[data-pip-act="next-ep"]').addEventListener('click', () => triggerStepEpisode(1, false));
           btnOpacity.addEventListener('click', () => {
+            stealthState.customOpacity = null;
             stealthState.opacityIdx = (stealthState.opacityIdx + 1) % opacityLevels.length;
             applyStealthVisuals();
             persistStealthToggles();
@@ -1100,22 +1321,100 @@ window.HybridPlayer = (function () {
             stealthState.autoFade = !stealthState.autoFade;
             applyStealthVisuals();
             persistStealthToggles();
+            flashStatus(stealthState.autoFade ? 'Tự mờ: Bật' : 'Tự mờ: Tắt', 1300);
           });
           btnGray.addEventListener('click', () => {
             stealthState.grayscale = !stealthState.grayscale;
             applyStealthVisuals();
             persistStealthToggles();
+            flashStatus(stealthState.grayscale ? 'B&W: Bật' : 'B&W: Tắt', 1300);
+          });
+          btnAutoBlur.addEventListener('click', () => {
+            const order = ['pause', 'cover', 'off'];
+            const nextIdx = (order.indexOf(stealthState.autoBlurMode) + 1) % order.length;
+            stealthState.autoBlurMode = order[nextIdx];
+            applyStealthVisuals();
+            persistStealthToggles();
+            flashStatus(
+              stealthState.autoBlurMode === 'pause'
+                ? 'Blur: Che+Dừng'
+                : stealthState.autoBlurMode === 'cover'
+                  ? 'Blur: Giữ tiếng'
+                  : 'Blur: Tắt',
+              1700
+            );
           });
           bar.querySelector('[data-pip-act="return"]').addEventListener('click', () => pipWin.close());
           pipWin.document.addEventListener('mouseenter', () => { stealthState.mouseInside = true; applyStealthVisuals(); });
           pipWin.document.addEventListener('mouseleave', () => { stealthState.mouseInside = false; applyStealthVisuals(); });
+
+          // Auto-Boss on Blur (Alt+Tab / clicking Excel, Zalo, Teams...)
+          if (isStealth) {
+            pipWin.addEventListener('blur', () => {
+              if (isRestoring || stealthState.bossActive) return;
+              if (Date.now() < stealthReadyAt || Date.now() < suppressAutoBossUntil) return;
+              if (stealthState.autoBlurMode === 'pause') {
+                setPipBossMode(true, { skipPause: false });
+              } else if (stealthState.autoBlurMode === 'cover') {
+                setPipBossMode(true, { skipPause: true });
+              }
+            });
+          }
+
+          // Stealth Keyboard Shortcuts (zero browser HUD!)
+          const speedSteps = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5];
           pipWin.document.addEventListener('keydown', (ev) => {
             if (ev.key === 'Escape' || ev.key === 'x' || ev.key === 'X') {
               ev.preventDefault();
               togglePipBossMode();
-            } else if ((ev.key === ' ' || ev.code === 'Space') && stealthState.bossActive) {
+            } else if (ev.key === ' ' || ev.code === 'Space' || ev.key === 'k' || ev.key === 'K') {
               ev.preventDefault();
-              setPipBossMode(false, { autoResume: true });
+              if (stealthState.bossActive) {
+                setPipBossMode(false, { autoResume: true });
+              } else if (this.nativeVideo) {
+                if (this.nativeVideo.paused) this.nativeVideo.play().catch(() => {});
+                else this.nativeVideo.pause();
+              }
+            } else if (ev.key === 'ArrowLeft' && this.nativeVideo && !stealthState.bossActive) {
+              ev.preventDefault();
+              const t = Math.max(0, (this.nativeVideo.currentTime || 0) - 10);
+              this.nativeVideo.currentTime = t;
+              updateProgressHairline();
+              flashStatus(`-10s ${formatMiniTime(t)}`, 1200);
+            } else if (ev.key === 'ArrowRight' && this.nativeVideo && !stealthState.bossActive) {
+              ev.preventDefault();
+              const dur = this.nativeVideo.duration || 999999;
+              const t = Math.min(dur, (this.nativeVideo.currentTime || 0) + 10);
+              this.nativeVideo.currentTime = t;
+              updateProgressHairline();
+              flashStatus(`+10s ${formatMiniTime(t)}`, 1200);
+            } else if (ev.key === 'ArrowUp' && this.nativeVideo) {
+              ev.preventDefault();
+              this.nativeVideo.muted = false;
+              this.nativeVideo.volume = Math.min(1, Math.round((this.nativeVideo.volume + 0.1) * 100) / 100);
+              flashStatus(`Vol ${Math.round(this.nativeVideo.volume * 100)}%`, 1200);
+            } else if (ev.key === 'ArrowDown' && this.nativeVideo) {
+              ev.preventDefault();
+              this.nativeVideo.volume = Math.max(0, Math.round((this.nativeVideo.volume - 0.1) * 100) / 100);
+              flashStatus(`Vol ${Math.round(this.nativeVideo.volume * 100)}%`, 1200);
+            } else if ((ev.key === '[' || ev.key === ']') && this.nativeVideo) {
+              ev.preventDefault();
+              const curIdx = speedSteps.indexOf(this.playbackRate);
+              const baseIdx = curIdx >= 0 ? curIdx : 1;
+              const nextIdx = Math.min(speedSteps.length - 1, Math.max(0, baseIdx + (ev.key === ']' ? 1 : -1)));
+              const nextRate = speedSteps[nextIdx];
+              this.setPlaybackRate(nextRate);
+              flashStatus(`Speed ${nextRate}x`, 1200);
+            } else if ((ev.key === 'm' || ev.key === 'M') && this.nativeVideo) {
+              ev.preventDefault();
+              this.nativeVideo.muted = !this.nativeVideo.muted;
+              flashStatus(this.nativeVideo.muted ? 'Muted' : `Vol ${Math.round(this.nativeVideo.volume * 100)}%`, 1200);
+            } else if (ev.key === 'n' || ev.key === 'N') {
+              ev.preventDefault();
+              triggerStepEpisode(1, false);
+            } else if (ev.key === 'p' || ev.key === 'P') {
+              ev.preventDefault();
+              triggerStepEpisode(-1, false);
             }
           });
 
@@ -1134,10 +1433,20 @@ window.HybridPlayer = (function () {
           const restoreFromPip = () => {
             if (!this.docPipWindow || isRestoring) return;
             isRestoring = true;
+            this.isStealthPopupActive = false;
+            this.stealthHooks = null;
             clearTimeout(resizeSaveTimer);
+            clearTimeout(statusResetTimer);
             persistWindowBounds();
+            if (boundVideoEl) {
+              boundVideoEl.removeEventListener('pause', onStealthVideoPause);
+              boundVideoEl.removeEventListener('click', onStealthVideoClick);
+              boundVideoEl.removeEventListener('timeupdate', updateProgressHairline);
+              boundVideoEl.controls = true;
+              boundVideoEl = null;
+            }
             if (this.nativeVideo) {
-              this.nativeVideo.removeEventListener('pause', onStealthVideoPause);
+              this.nativeVideo.controls = true;
             }
             const shouldResumeBack = this.nativeVideo && !this.nativeVideo.paused;
             stageEl.style.opacity = '';
@@ -1162,7 +1471,7 @@ window.HybridPlayer = (function () {
             ok: true,
             active: true,
             message: isStealth
-              ? '🥷 Đã mở Cửa sổ Ẩn mình (tự nhớ cấu hình, cứ Pause là hiện Excel giả ngay!)'
+              ? '🥷 Đã mở Cửa sổ Ẩn mình v2.8 (ẩn thanh video, tự ngụy trang Excel/Word/Outlook khi Pause hoặc Alt+Tab, chuyển tập ◀▶)!'
               : '🖼 Đã mở cửa sổ nổi Chrome (PiP)!'
           };
         } catch (e) {
