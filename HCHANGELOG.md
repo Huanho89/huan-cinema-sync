@@ -4,6 +4,16 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.6.1] - 2026-12-12
+
+### Changed
+- **Nâng cấp toàn bộ khung viền & thanh nút cửa sổ PiP giống 100% Microsoft Excel (v2.6.1):**
+  - **Thanh tiêu đề Excel xanh lá (`#107c41`) + Thanh công thức (`fx =SUM(...)`) + Lưới ô trống phủ kín đáy** trong [boss-disguise.js](file:///d:/xem phim link FB/docs/js/boss-disguise.js) (không còn khoảng trắng trống dưới bảng).
+  - **Biến thanh nút đáy PiP thành thanh Sheet Tab & Status Bar chuẩn Excel** (`+ | Tổng hợp | Chi tiết | Data_Q4 .... Ready 72% ⊞`) trong [player.js](file:///d:/xem phim link FB/docs/js/player.js) & [pip.html](file:///d:/xem phim link FB/docs/pip.html), loại bỏ hoàn toàn emoji màu cam dễ gây chú ý; nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.6.1`.
+  - **Developer**: Ánh xạ kín 5 chức năng Stealth vào các tab Excel quen thuộc (có tooltip hướng dẫn khi rê chuột).
+  - **PM**: Hoàn thiện mức độ chân thực của chế độ Boss Key văn phòng từ trên xuống dưới.
+  - **Người dùng cuối**: Toàn bộ cửa sổ PiP khi bấm `Esc` trông giống hệt file Excel thật kể cả thanh trên cùng và thanh tab sheet bên dưới.
+
 ## [2.6.0] - 2026-12-12
 
 ### Added

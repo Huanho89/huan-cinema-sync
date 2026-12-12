@@ -789,20 +789,39 @@ window.HybridPlayer = (function () {
               display: flex; flex-direction: column; overflow: hidden; cursor: pointer;
             }
             ${window.BossDisguise ? window.BossDisguise.STYLE_CSS : ''}
+            /* Authentic Excel Sheet Tabs & Status Bar */
             .pip-bar {
-              height: 30px; padding: 0 6px; background: #14161a; border-top: 1px solid rgba(255,255,255,0.08);
+              height: 26px; padding: 0 6px;
+              background: #f3f3f3; border-top: 1px solid #d1d5db;
               display: flex; align-items: center; justify-content: space-between; gap: 4px;
-              opacity: 0.55; transition: opacity 0.2s ease;
+              color: #4b5563; font-size: 11px;
             }
-            body:hover .pip-bar { opacity: 1; }
-            .pip-bar-group { display: flex; align-items: center; gap: 4px; }
+            .pip-bar-group { display: flex; align-items: center; gap: 2px; height: 100%; }
+            .pip-tab-plus {
+              color: #6b7280; padding: 0 6px; font-weight: 700; font-size: 13px;
+            }
             .pip-btn {
-              background: #1c1f26; color: #cbd5e1; border: 1px solid rgba(255,255,255,0.12);
-              border-radius: 5px; padding: 2px 7px; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap;
+              background: transparent; color: #4b5563; border: none;
+              border-top: 2px solid transparent;
+              height: 100%; padding: 0 9px; font-size: 11px; font-weight: 500;
+              cursor: pointer; white-space: nowrap;
             }
-            .pip-btn:hover { border-color: #f59e0b; color: #fff; }
-            .pip-btn.active { background: rgba(245, 158, 11, 0.18); border-color: #f59e0b; color: #f59e0b; }
-            .pip-btn-boss { background: rgba(229, 57, 53, 0.2); border-color: rgba(229, 57, 53, 0.45); color: #fca5a5; }
+            .pip-btn:hover { background: #e5e7eb; color: #111827; }
+            .pip-btn.active {
+              background: #ffffff; color: #107c41; font-weight: 700;
+              border-top: 2px solid #107c41;
+              border-left: 1px solid #d1d5db; border-right: 1px solid #d1d5db;
+            }
+            .pip-status-right {
+              display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: #4b5563;
+            }
+            .pip-zoom-btn {
+              background: transparent; border: none; color: #374151;
+              font-size: 10.5px; font-family: Consolas, monospace; cursor: pointer;
+              padding: 2px 5px; border-radius: 3px;
+            }
+            .pip-zoom-btn:hover { background: #e5e7eb; }
+            .pip-zoom-btn.active { color: #107c41; font-weight: 700; }
           `;
           pipWin.document.head.appendChild(style);
           pipWin.document.title = titleText;
@@ -831,12 +850,16 @@ window.HybridPlayer = (function () {
           bar.className = 'pip-bar';
           bar.innerHTML = `
             <div class="pip-bar-group">
-              <button type="button" class="pip-btn pip-btn-boss" data-pip-act="boss">📊 Ẩn (Esc)</button>
-              <button type="button" class="pip-btn" data-pip-act="opacity">👻 100%</button>
-              <button type="button" class="pip-btn" data-pip-act="autofade">👁 Tự mờ</button>
-              <button type="button" class="pip-btn" data-pip-act="gray">◐ B&amp;W</button>
+              <span class="pip-tab-plus">+</span>
+              <button type="button" class="pip-btn" data-pip-act="boss" title="Ngụy trang bảng tính Excel ngay (Phím Esc)">Tổng hợp</button>
+              <button type="button" class="pip-btn" data-pip-act="autofade" title="Tự mờ khi rê chuột ra ngoài">Chi tiết</button>
+              <button type="button" class="pip-btn" data-pip-act="gray" title="Chế độ đen trắng (B&W)">Data_Q4</button>
             </div>
-            <button type="button" class="pip-btn" data-pip-act="return">↩</button>
+            <div class="pip-status-right">
+              <span>Ready</span>
+              <button type="button" class="pip-zoom-btn" data-pip-act="opacity" title="Chỉnh độ mờ video (100% / 72% / 42% / 22%)">100%</button>
+              <button type="button" class="pip-zoom-btn" data-pip-act="return" title="Đưa video về tab chính">⊞</button>
+            </div>
           `;
           pipWin.document.body.appendChild(bar);
 
@@ -853,7 +876,7 @@ window.HybridPlayer = (function () {
             const effGray = stealthState.grayscale || (stealthState.autoFade && !stealthState.mouseInside);
             stageEl.style.opacity = String(effOp);
             stageEl.style.filter = effGray ? 'grayscale(100%) contrast(0.9)' : '';
-            btnOpacity.textContent = `👻 ${Math.round(baseOpacity * 100)}%`;
+            btnOpacity.textContent = `${Math.round(baseOpacity * 100)}%`;
             btnOpacity.classList.toggle('active', stealthState.opacityIdx > 0);
             btnAutoFade.classList.toggle('active', stealthState.autoFade);
             btnGray.classList.toggle('active', stealthState.grayscale);

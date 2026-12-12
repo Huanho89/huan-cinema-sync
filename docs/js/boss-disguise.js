@@ -44,22 +44,46 @@ window.BossDisguise = (function () {
   const STYLE_CSS = `
     .bd-root {
       width: 100%; height: 100%; background: #ffffff; color: #111827;
-      font-family: Arial, 'Segoe UI', sans-serif;
+      font-family: Calibri, Arial, 'Segoe UI', sans-serif;
       display: flex; flex-direction: column; overflow: hidden;
     }
-    .bd-colbar {
-      display: flex; background: #f3f4f6; border-bottom: 1px solid #cbd5e1;
-      font-size: 10px; color: #475569; padding: 2px 6px; justify-content: space-between;
-      flex-shrink: 0;
+    .bd-excel-top {
+      background: #107c41; color: #ffffff; padding: 3px 8px;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; flex-shrink: 0;
     }
-    .bd-scroll { flex: 1; overflow: auto; }
+    .bd-excel-top-left { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+    .bd-excel-icon {
+      display: inline-grid; place-items: center; width: 15px; height: 15px;
+      background: #fff; color: #107c41; border-radius: 2px; font-weight: 800; font-size: 10px;
+    }
+    .bd-excel-tabs { font-size: 10px; opacity: 0.9; display: flex; gap: 10px; }
+    .bd-formula-bar {
+      display: flex; align-items: center; background: #f3f4f6;
+      border-bottom: 1px solid #cbd5e1; font-size: 10.5px; color: #374151;
+      height: 22px; flex-shrink: 0;
+    }
+    .bd-namebox {
+      width: 44px; text-align: center; border-right: 1px solid #cbd5e1;
+      background: #fff; height: 100%; line-height: 21px; font-weight: 600;
+    }
+    .bd-fx {
+      width: 24px; text-align: center; font-style: italic; font-weight: 700;
+      color: #6b7280; border-right: 1px solid #cbd5e1; height: 100%; line-height: 21px;
+    }
+    .bd-formula-val {
+      flex: 1; padding: 0 8px; background: #fff; height: 100%; line-height: 21px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: Consolas, monospace; font-size: 10px;
+    }
+    .bd-scroll { flex: 1; overflow: auto; background: #fff; }
     .bd-tbl {
       width: 100%; border-collapse: collapse; font-size: 11px; line-height: 1.3;
     }
     .bd-tbl.compact { font-size: 10px; }
     .bd-tbl th, .bd-tbl td {
-      border: 1px solid #d1d5db; padding: 4px 6px; vertical-align: middle;
+      border: 1px solid #d1d5db; padding: 3px 6px; vertical-align: middle; height: 21px;
     }
+    .bd-empty-row td { background: #fff !important; color: transparent !important; border-color: #e5e7eb !important; }
     /* Template 1: Event Tracking Sheet */
     .bd-t1 th { background: #f3f4f6; color: #111827; font-weight: 700; text-align: left; }
     .bd-t1 td { text-align: center; }
@@ -84,6 +108,33 @@ window.BossDisguise = (function () {
     .bd-t4 .c-bank { color: #166534; font-weight: 700; }
     .bd-t4 .c-center { text-align: center; }
   `;
+
+  function wrapExcelShell(fileName, cellRef, formulaText, tableHtml) {
+    return `
+      <div class="bd-root">
+        <div class="bd-excel-top">
+          <div class="bd-excel-top-left">
+            <span class="bd-excel-icon">X</span>
+            <span>${fileName} - Excel</span>
+          </div>
+          <div class="bd-excel-tabs"><span>File</span><span>Home</span><span>Insert</span><span>Data</span><span>View</span></div>
+        </div>
+        <div class="bd-formula-bar">
+          <div class="bd-namebox">${cellRef}</div>
+          <div class="bd-fx">fx</div>
+          <div class="bd-formula-val">${formulaText}</div>
+        </div>
+        <div class="bd-scroll">${tableHtml}</div>
+      </div>
+    `;
+  }
+
+  function makeFillerRows(colCount, count) {
+    let out = '';
+    const cells = '<td>&nbsp;</td>'.repeat(colCount);
+    for (let i = 0; i < count; i++) out += `<tr class="bd-empty-row">${cells}</tr>`;
+    return out;
+  }
 
   // Template 1: Event & Schedule Tracking Table (synthetic privacy-safe data)
   function buildTemplate1(compact) {
@@ -147,19 +198,18 @@ window.BossDisguise = (function () {
       ? '<tr><th>EventID</th><th>Unit</th><th>Title</th><th>StartTime</th><th>Status</th></tr>'
       : '<tr><th>EventID</th><th>CreatedByEmail</th><th>Unit</th><th>Title</th><th>Description</th><th>StartTime</th><th>EndTime</th><th>LiveLink</th><th>Status</th></tr>';
 
+    const fileName = `Event_Schedule_${todayStr.replace(/\//g, '')}.xlsx`;
     return {
-      title: `Event_Schedule_${todayStr.replace(/\//g, '')}.xlsx`,
-      html: `
-        <div class="bd-root">
-          <div class="bd-colbar"><span>D · E · F · G · H · I · J · K · M</span><span>Sheet1 — AutoSaved</span></div>
-          <div class="bd-scroll">
-            <table class="bd-tbl bd-t1 ${compact ? 'compact' : ''}">
-              <thead>${head}</thead>
-              <tbody>${rows.join('')}</tbody>
-            </table>
-          </div>
-        </div>
-      `
+      title: fileName,
+      html: wrapExcelShell(
+        fileName,
+        `D${randInt(3, 12)}`,
+        `=COUNTA(D2:D${rowCount + 1})`,
+        `<table class="bd-tbl bd-t1 ${compact ? 'compact' : ''}">
+          <thead>${head}</thead>
+          <tbody>${rows.join('')}${makeFillerRows(compact ? 5 : 9, 8)}</tbody>
+        </table>`
+      )
     };
   }
 
@@ -210,28 +260,27 @@ window.BossDisguise = (function () {
       `);
     }
 
+    const fileName = 'TheoDoi_DVKD_Q4.xlsx';
     return {
-      title: `TheoDoi_DVKD_Q4.xlsx`,
-      html: `
-        <div class="bd-root">
-          <div class="bd-colbar"><span>B · C · D · E · F · G</span><span>DanhSach_DVKD — Filter Active</span></div>
-          <div class="bd-scroll">
-            <table class="bd-tbl bd-t2 ${compact ? 'compact' : ''}">
-              <thead>
-                <tr>
-                  <th>STT <span class="bd-filter-arrow">▼</span></th>
-                  <th>ĐVKD <span class="bd-filter-arrow">▼</span></th>
-                  <th>Note <span class="bd-filter-arrow">▼</span></th>
-                  <th>KV <span class="bd-filter-arrow">▼</span></th>
-                  <th>ĐẶT LỊCH <span class="bd-filter-arrow">▼</span></th>
-                  <th>BÁO CÁO <span class="bd-filter-arrow">▼</span></th>
-                </tr>
-              </thead>
-              <tbody>${rows.join('')}</tbody>
-            </table>
-          </div>
-        </div>
-      `
+      title: fileName,
+      html: wrapExcelShell(
+        fileName,
+        `C${startStt + hlIdx}`,
+        `=COUNTIF(F2:F95,"R")`,
+        `<table class="bd-tbl bd-t2 ${compact ? 'compact' : ''}">
+          <thead>
+            <tr>
+              <th>STT <span class="bd-filter-arrow">▼</span></th>
+              <th>ĐVKD <span class="bd-filter-arrow">▼</span></th>
+              <th>Note <span class="bd-filter-arrow">▼</span></th>
+              <th>KV <span class="bd-filter-arrow">▼</span></th>
+              <th>ĐẶT LỊCH <span class="bd-filter-arrow">▼</span></th>
+              <th>BÁO CÁO <span class="bd-filter-arrow">▼</span></th>
+            </tr>
+          </thead>
+          <tbody>${rows.join('')}${makeFillerRows(6, 6)}</tbody>
+        </table>`
+      )
     };
   }
 
@@ -287,41 +336,40 @@ window.BossDisguise = (function () {
       `)
       .join('');
 
+    const fileName = 'BaoCao_LuyKe_HangNgay.xlsx';
     return {
-      title: `BaoCao_LuyKe_HangNgay.xlsx`,
-      html: `
-        <div class="bd-root">
-          <div class="bd-colbar"><span>Tổng hợp ngày · Liên kết Bank</span><span>TỔNG HỢP</span></div>
-          <div class="bd-scroll">
-            <table class="bd-tbl bd-t3 ${compact ? 'compact' : ''}">
-              <thead>
-                <tr>
-                  <th rowspan="3" class="h-sub">Ngày</th>
-                  <th colspan="${compact ? 2 : 3}" class="h-peach">SỐ LƯỢNG</th>
-                  <th colspan="2" class="h-peach">LIÊN KẾT BANK</th>
-                  ${compact ? '' : '<th colspan="2" class="h-peach">CHĂM SÓC</th>'}
-                </tr>
-                <tr>
-                  <th rowspan="2" class="h-sub">Lũy Kế</th>
-                  <th class="h-peach">${totalKhaiThac}</th>
-                  ${compact ? '' : `<th class="h-peach">${randInt(30, 85)}</th>`}
-                  <th class="h-peach">${totalChuaLk}</th>
-                  <th class="h-peach">${totalDaLk}</th>
-                  ${compact ? '' : `<th class="h-peach">${totalNoContact}</th><th class="h-peach">${totalNoNeed}</th>`}
-                </tr>
-                <tr>
-                  <th class="h-sub">Tổng Khai Thác</th>
-                  ${compact ? '' : '<th class="h-sub">Loa</th>'}
-                  <th class="h-sub">Chưa LK Bank</th>
-                  <th class="h-sub">Đã LK Bank</th>
-                  ${compact ? '' : '<th class="h-sub">Không liên hệ được</th><th class="h-sub">Không có nhu cầu</th>'}
-                </tr>
-              </thead>
-              <tbody>${bodyHtml}</tbody>
-            </table>
-          </div>
-        </div>
-      `
+      title: fileName,
+      html: wrapExcelShell(
+        fileName,
+        `B${hlIdx + 4}`,
+        `=SUM(C4:C${rowCount + 3})`,
+        `<table class="bd-tbl bd-t3 ${compact ? 'compact' : ''}">
+          <thead>
+            <tr>
+              <th rowspan="3" class="h-sub">Ngày</th>
+              <th colspan="${compact ? 2 : 3}" class="h-peach">SỐ LƯỢNG</th>
+              <th colspan="2" class="h-peach">LIÊN KẾT BANK</th>
+              ${compact ? '' : '<th colspan="2" class="h-peach">CHĂM SÓC</th>'}
+            </tr>
+            <tr>
+              <th rowspan="2" class="h-sub">Lũy Kế</th>
+              <th class="h-peach">${totalKhaiThac}</th>
+              ${compact ? '' : `<th class="h-peach">${randInt(30, 85)}</th>`}
+              <th class="h-peach">${totalChuaLk}</th>
+              <th class="h-peach">${totalDaLk}</th>
+              ${compact ? '' : `<th class="h-peach">${totalNoContact}</th><th class="h-peach">${totalNoNeed}</th>`}
+            </tr>
+            <tr>
+              <th class="h-sub">Tổng Khai Thác</th>
+              ${compact ? '' : '<th class="h-sub">Loa</th>'}
+              <th class="h-sub">Chưa LK Bank</th>
+              <th class="h-sub">Đã LK Bank</th>
+              ${compact ? '' : '<th class="h-sub">Không liên hệ được</th><th class="h-sub">Không có nhu cầu</th>'}
+            </tr>
+          </thead>
+          <tbody>${bodyHtml}${makeFillerRows(compact ? 5 : 8, 6)}</tbody>
+        </table>`
+      )
     };
   }
 
@@ -386,28 +434,27 @@ window.BossDisguise = (function () {
       </tr>
     `).join('');
 
+    const fileName = 'SoSanh_ChinhSach_ThiTruong_2026.xlsx';
     return {
-      title: `SoSanh_ChinhSach_ThiTruong_2026.xlsx`,
-      html: `
-        <div class="bd-root">
-          <div class="bd-colbar"><span>Benchmark Chính sách HKD · Q4/2026</span><span>Matrix_SoSanh</span></div>
-          <div class="bd-scroll">
-            <table class="bd-tbl bd-t4 ${compact ? 'compact' : ''}">
-              <thead>
-                <tr>
-                  <th>STT</th>
-                  <th>Ngân hàng</th>
-                  <th>Nhóm</th>
-                  <th>Hiệu lực</th>
-                  <th>C1. Tiền mặt / Hoàn tiền &amp; Phí</th>
-                  ${compact ? '' : '<th>C2. Loa Soundbox / POS</th><th>C3. Chuyển đổi số Thuế &amp; HĐĐT</th><th>C4. Vốn lưu động &amp; CASA</th>'}
-                </tr>
-              </thead>
-              <tbody>${rows}</tbody>
-            </table>
-          </div>
-        </div>
-      `
+      title: fileName,
+      html: wrapExcelShell(
+        fileName,
+        'B2',
+        'Benchmark Chính sách HKD - Big4 & TMCP (Cập nhật Q4/2026)',
+        `<table class="bd-tbl bd-t4 ${compact ? 'compact' : ''}">
+          <thead>
+            <tr>
+              <th>STT</th>
+              <th>Ngân hàng</th>
+              <th>Nhóm</th>
+              <th>Hiệu lực</th>
+              <th>C1. Tiền mặt / Hoàn tiền &amp; Phí</th>
+              ${compact ? '' : '<th>C2. Loa Soundbox / POS</th><th>C3. Chuyển đổi số Thuế &amp; HĐĐT</th><th>C4. Vốn lưu động &amp; CASA</th>'}
+            </tr>
+          </thead>
+          <tbody>${rows}${makeFillerRows(compact ? 5 : 8, 5)}</tbody>
+        </table>`
+      )
     };
   }
 
