@@ -4,6 +4,14 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.5.5] - 2026-12-12
+
+### Fixed
+- **Sửa triệt để màn hình đen trong cửa sổ `🥷 PiP Ẩn mình` (v2.5.5):**
+  - **Developer**: Bắt trúng lỗi CSS tiêm vào cửa sổ Document PiP thiếu `opacity: 0` trên `.brightness-overlay` (`background: #000; z-index: 6`) khiến lớp phủ làm tối OLED che kín 100% khung `<video>` đang phát phía sau — đã ẩn hẳn `.brightness-overlay` bên trong PiP ở [player.js](file:///d:/xem phim link FB/docs/js/player.js) và nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.5.5`.
+  - **PM**: Khắc phục hoàn toàn lỗi hiển thị trong Chrome Document PiP cho luồng HTML5 Native.
+  - **Người dùng cuối**: Video trong cửa sổ `🥷 PiP Ẩn mình` hiển thị sáng rõ, phát liền mạch ngay lập tức kèm đầy đủ `📊 Ẩn (Esc)`, `👻 Độ mờ`, `👁 Tự mờ`, `◐ B&W`.
+
 ## [2.5.4] - 2026-12-12
 
 ### Fixed

@@ -774,7 +774,7 @@ window.HybridPlayer = (function () {
             .fb-player-host {
               position: relative; width: 100%; height: 100%; display: block;
             }
-            .gesture-zone, .fs-toolbar, .player-overlay, .touch-lock-overlay,
+            .brightness-overlay, .gesture-zone, .fs-toolbar, .player-overlay, .touch-lock-overlay,
             .speed-hold-badge, .gesture-hud, .seek-burst-badge, .scrub-hud {
               display: none !important;
             }
@@ -783,7 +783,6 @@ window.HybridPlayer = (function () {
               object-fit: contain; background: #000;
             }
             .hidden { display: none !important; }
-            .brightness-overlay { position: absolute; inset: 0; background: #000; pointer-events: none; z-index: 6; }
             .pip-boss-mask {
               position: absolute; inset: 0; z-index: 40;
               background: #f8fafc; color: #1e293b;
