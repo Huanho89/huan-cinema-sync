@@ -699,20 +699,198 @@ button, input, select, textarea {
   background: #000 !important;
 }
 
-.btn-exit-fs {
+.fs-toolbar {
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
   right: max(12px, env(safe-area-inset-right));
-  z-index: 20;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-fs-pill {
   background: rgba(11, 12, 14, 0.78);
   color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   border-radius: 999px;
-  padding: 6px 14px;
-  font-size: 13px;
+  padding: 7px 13px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   backdrop-filter: blur(8px);
+}
+.btn-fs-pill.zoom-active {
+  background: var(--accent-amber-soft);
+  border-color: var(--accent-amber);
+  color: var(--accent-amber);
+}
+.btn-fs-exit {
+  background: rgba(229, 57, 53, 0.82);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+/* [v2.2] Fold Fullscreen Aspect / Zoom Modes */
+.player-stage.fold-zoom-soft .native-video-player {
+  object-fit: cover;
+  transform: scale(1.06);
+}
+.player-stage.fold-zoom-soft iframe {
+  transform: scale(1.18);
+  transform-origin: center center;
+}
+.player-stage.fold-zoom-fill .native-video-player {
+  object-fit: cover;
+  transform: scale(1.18);
+}
+.player-stage.fold-zoom-fill iframe {
+  transform: scale(1.34);
+  transform-origin: center center;
+}
+
+/* [v2.2] OLED Brightness Dimmer & Touch Gesture Zones */
+.brightness-overlay {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 6;
+  transition: opacity 0.08s linear;
+}
+
+.gesture-zone {
+  position: absolute;
+  top: 0;
+  bottom: 58px; /* Keep native video scrubber & play controls completely unobstructed */
+  z-index: 8;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.gesture-left {
+  left: 0;
+  width: 15%;
+}
+
+.gesture-right {
+  right: 0;
+  width: 15%;
+}
+
+.gesture-center {
+  left: 15%;
+  right: 15%;
+}
+
+.speed-hold-badge {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  background: rgba(11, 12, 14, 0.86);
+  border: 1px solid var(--accent-amber);
+  color: var(--accent-amber);
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+}
+
+.gesture-hud {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 26;
+  background: rgba(11, 12, 14, 0.86);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 190px;
+  pointer-events: none;
+  backdrop-filter: blur(10px);
+}
+
+.gesture-hud-icon {
+  font-size: 18px;
+}
+
+.gesture-hud-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.gesture-hud-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, var(--accent-amber), var(--accent-crimson));
+  border-radius: 99px;
+}
+
+.gesture-hud-val {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 38px;
+  text-align: right;
+}
+
+.seek-burst-badge {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 26;
+  background: rgba(11, 12, 14, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.seek-burst-badge.left { left: 14%; }
+.seek-burst-badge.right { right: 14%; }
+
+.touch-lock-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  background: transparent;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right));
+}
+
+.btn-unlock-touch {
+  background: rgba(11, 12, 14, 0.72);
+  color: var(--accent-amber);
+  border: 1px solid var(--accent-amber);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  opacity: 0.45;
+  transition: opacity 0.2s;
+}
+.btn-unlock-touch:hover,
+.btn-unlock-touch:active,
+.touch-lock-overlay.reveal-btn .btn-unlock-touch {
+  opacity: 1;
 }
 
 .player-overlay {
@@ -1554,6 +1732,62 @@ body.lights-off #btnLightsOff {
   }
   .hero-actions {
     width: 100%;
+  }
+}
+
+/* ==========================================================================
+   SAMSUNG GALAXY Z FOLD OPTIMIZATIONS (Cover, Unfolded Main & Flex Mode)
+   ========================================================================== */
+
+/* Unfolded Galaxy Z Fold Main Screen (~680px - 960px, near-square tablet canvas) */
+@media (min-width: 680px) and (max-width: 960px) {
+  .movie-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+  .continue-rail {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .player-stage {
+    max-height: 58vh;
+  }
+  .hero-actions {
+    width: auto;
+  }
+  .btn-hero-play {
+    width: auto;
+  }
+}
+
+/* Samsung Galaxy Z Fold Flex Mode (half-folded tabletop L-shape!) */
+@media (vertical-viewport-segments: 2) {
+  .topbar,
+  .watch-topbar,
+  .recap-strip {
+    display: none !important;
+  }
+  .main-container {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  .watch-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .player-stage {
+    height: env(viewport-segment-height 0 0, 48vh) !important;
+    width: 100vw !important;
+    aspect-ratio: auto !important;
+    border-radius: 0 !important;
+    border: none !important;
+  }
+  .sync-panel {
+    margin: 8px 12px 0;
+  }
+  .watch-sidebar {
+    margin: 8px 12px 76px;
+    max-height: 36vh;
   }
 }
 

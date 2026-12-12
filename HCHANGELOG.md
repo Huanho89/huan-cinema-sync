@@ -4,6 +4,24 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.2.0] - 2026-12-12
+
+### Added
+- Ra mắt **Huan Cinema Sync v2.2 — Samsung Galaxy Z Fold & Touch Gestures Edition**:
+  - **Cử chỉ cảm ứng chuyên nghiệp trên trình phát:**
+    - **Vuốt mép trái lên/xuống:** Chỉnh độ sáng OLED (`25% – 100%`) qua lớp dimmer AMOLED tiết kiệm pin trên mọi chế độ phát, kèm HUD trong suốt.
+    - **Vuốt mép phải lên/xuống:** Chỉnh âm lượng (`0% – 100%`) qua `video.volume` (HTML5 Native) & `fbVideo.setVolume()` (FB SDK), kèm HUD trong suốt.
+    - **Đè giữ màn hình (> 0.33s):** Tua nhanh tức thì **`⚡ 2.0x »`** (có phản hồi rung nhẹ trên Android), thả tay tự trả về tốc độ cũ (chế độ HTML5 Native).
+    - **Chạm đúp nửa trái/phải:** Tua nhanh **`-10s / +10s`** như YouTube; chạm đơn Play/Pause (chừa trống 58px đáy cho thanh tua gốc).
+  - **Tối ưu đặc chế cho Samsung Galaxy Z Fold:**
+    - **Flex Mode (`@media (vertical-viewport-segments: 2)`):** Khi gập máy chữ L đặt bàn, nửa màn hình trên tự fit đúng khung video (không bị đường nếp gấp cắt ngang), nửa dưới hiện gọn thanh điều khiển & danh sách tập.
+    - **Fullscreen Fold Zoom (`⤢ Vừa khung` → `Phóng vừa` → `Lấp đầy`):** Giảm viền đen trên/dưới cho màn hình gần vuông khi mở rộng Galaxy Fold, không ép khóa xoay ngang trên màn hình mở rộng.
+    - **Khóa cảm ứng (`🔒 Khóa` / `🔓 Mở khóa chạm`):** Chống chạm nhầm lòng bàn tay/ngón cái khi cầm Fold 2 tay ở chế độ Toàn màn hình.
+    - **Bố cục thích ứng Cover vs. Unfolded:** Tự mở rộng lưới thư viện 3 cột & thanh Continue Watching 2 cột ở màn hình mở rộng (`680px – 960px`).
+  - **Developer**: Cập nhật [index.html](file:///d:/xem phim link FB/docs/index.html), [styles.css](file:///d:/xem phim link FB/docs/css/styles.css), [player.js](file:///d:/xem phim link FB/docs/js/player.js), [app.js](file:///d:/xem phim link FB/docs/js/app.js), và nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.2`.
+  - **PM**: Cá nhân hóa sâu trải nghiệm xem phim di động cho thiết bị màn hình gập Samsung Galaxy Z Fold.
+  - **Người dùng cuối**: Vuốt trái/phải chỉnh sáng/âm lượng, đè màn hình tua 2x, gập chữ L xem bàn cực tiện, và có nút phóng khung hình + khóa chạm nhầm trong Fullscreen.
+
 ## [2.1.0] - 2026-12-12
 
 ### Added

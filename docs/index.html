@@ -138,10 +138,39 @@
         <div class="watch-main">
           <div class="player-stage" id="playerStage">
             <div id="fbPlayerHost" class="fb-player-host"></div>
-            <button type="button" id="btnExitFullscreen" class="btn-exit-fs hidden" aria-label="Thoát toàn màn hình">✕ Thoát</button>
+
+            <!-- [v2.2] OLED Brightness Dimmer Layer -->
+            <div id="brightnessOverlay" class="brightness-overlay" aria-hidden="true"></div>
+
+            <!-- [v2.2] Edge Touch Gesture Zones (leave bottom 58px clear for player scrubber) -->
+            <div id="gestureLeft" class="gesture-zone gesture-left" aria-hidden="true" title="Vuốt lên/xuống chỉnh độ sáng"></div>
+            <div id="gestureCenter" class="gesture-zone gesture-center hidden" aria-hidden="true"></div>
+            <div id="gestureRight" class="gesture-zone gesture-right" aria-hidden="true" title="Vuốt lên/xuống chỉnh âm lượng"></div>
+
+            <!-- [v2.2] Gesture HUD & Long-Press 2.0x Pill -->
+            <div id="speedHoldBadge" class="speed-hold-badge hidden">⚡ Đang tua nhanh 2.0x »</div>
+            <div id="gestureHud" class="gesture-hud hidden">
+              <span id="gestureHudIcon" class="gesture-hud-icon">☀</span>
+              <div class="gesture-hud-track"><div id="gestureHudFill" class="gesture-hud-fill"></div></div>
+              <span id="gestureHudValue" class="gesture-hud-val">100%</span>
+            </div>
+            <div id="seekBurstBadge" class="seek-burst-badge hidden"></div>
+
+            <!-- [v2.2] Touch Lock Overlay (for Galaxy Fold anti-accidental touch in Fullscreen) -->
+            <div id="touchLockOverlay" class="touch-lock-overlay hidden">
+              <button type="button" id="btnUnlockTouch" class="btn-unlock-touch">🔓 Mở khóa chạm</button>
+            </div>
+
+            <!-- [v2.2] Fullscreen Toolbar (Zoom Fold + Touch Lock + Exit) -->
+            <div id="fsToolbar" class="fs-toolbar hidden">
+              <button type="button" id="btnFoldZoom" class="btn-fs-pill" title="Chuyển chế độ khung hình cho Galaxy Fold">⤢ Vừa khung</button>
+              <button type="button" id="btnTouchLock" class="btn-fs-pill" title="Khóa chạm chống bấm nhầm">🔒 Khóa</button>
+              <button type="button" id="btnExitFullscreen" class="btn-fs-pill btn-fs-exit" aria-label="Thoát toàn màn hình">✕ Thoát</button>
+            </div>
+
             <div id="playerLoading" class="player-overlay hidden">
               <div class="spinner"></div>
-              <p>Đang tải trình phát Facebook...</p>
+              <p>Đang tải trình phát...</p>
             </div>
           </div>
 

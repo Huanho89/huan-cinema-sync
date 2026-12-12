@@ -45,7 +45,11 @@
     hasRestoredHash: false,
     sleepEndAt: 0,
     sleepInterval: null,
-    parsedImportGroups: []
+    parsedImportGroups: [],
+    brightnessPct: 100,
+    volumePct: 100,
+    foldZoomLevel: 0, // 0: Fit, 1: Soft Zoom, 2: Fill
+    touchLocked: false
   };
 
   // Warm, zero-purple cinematic poster palettes
@@ -855,7 +859,11 @@
         const badge = $('syncModeBadge');
         const text = $('syncModeText');
         const timerBtn = $('btnTimerToggle');
+        const centerGesture = $('gestureCenter');
         badge.classList.toggle('sdk-active', mode === 'native' || mode === 'sdk');
+        if (centerGesture) {
+          centerGesture.classList.toggle('hidden', mode !== 'native');
+        }
         updateSpeedButtonUI(getPlaybackRate());
 
         if (mode === 'native') {
@@ -1970,12 +1978,35 @@
       }
     });
 
-    // Cross-platform Fullscreen (Native Fullscreen API + Landscape Lock + iOS Overlay Fallback)
+    // Cross-platform & Galaxy Z Fold Fullscreen (Native API + Landscape Lock + Zoom + Touch Lock + iOS Overlay)
+    const FOLD_ZOOM_LABELS = ['⤢ Vừa khung', '⤢ Phóng vừa', '⤢ Lấp đầy'];
+
+    const applyFoldZoom = (level) => {
+      const stage = $('playerStage');
+      const btn = $('btnFoldZoom');
+      state.foldZoomLevel = level % 3;
+      stage.classList.remove('fold-zoom-soft', 'fold-zoom-fill');
+      if (state.foldZoomLevel === 1) stage.classList.add('fold-zoom-soft');
+      if (state.foldZoomLevel === 2) stage.classList.add('fold-zoom-fill');
+      if (btn) {
+        btn.textContent = FOLD_ZOOM_LABELS[state.foldZoomLevel];
+        btn.classList.toggle('zoom-active', state.foldZoomLevel > 0);
+      }
+    };
+
+    const setTouchLock = (locked) => {
+      state.touchLocked = Boolean(locked);
+      $('touchLockOverlay').classList.toggle('hidden', !state.touchLocked);
+      $('fsToolbar').classList.toggle('hidden', state.touchLocked || !$('playerStage').classList.contains('is-fullscreen'));
+      if (state.touchLocked) {
+        showToast('🔒 Đã khóa chạm màn hình (bấm "🔓 Mở khóa chạm" ở góc phải trên để mở)', 2400);
+      }
+    };
+
     const enterStageFullscreen = async () => {
       const stage = $('playerStage');
-      const exitBtn = $('btnExitFullscreen');
       stage.classList.add('is-fullscreen');
-      exitBtn.classList.remove('hidden');
+      $('fsToolbar').classList.remove('hidden');
       document.body.style.overflow = 'hidden';
 
       const req =
@@ -1985,7 +2016,9 @@
       if (req) {
         try {
           await req.call(stage);
-          if (screen.orientation && screen.orientation.lock) {
+          // Lock landscape only on narrow phone screens; let unfolded Galaxy Fold rotate freely!
+          const isUnfoldedFold = Math.min(window.screen.width, window.screen.height) >= 600;
+          if (!isUnfoldedFold && screen.orientation && screen.orientation.lock) {
             screen.orientation.lock('landscape').catch(() => {});
           }
         } catch (e) {
@@ -1996,9 +2029,10 @@
 
     const exitStageFullscreen = () => {
       const stage = $('playerStage');
-      const exitBtn = $('btnExitFullscreen');
       stage.classList.remove('is-fullscreen');
-      exitBtn.classList.add('hidden');
+      $('fsToolbar').classList.add('hidden');
+      setTouchLock(false);
+      applyFoldZoom(0);
       document.body.style.overflow = '';
 
       if (document.fullscreenElement || document.webkitFullscreenElement) {
@@ -2022,6 +2056,24 @@
       }
     });
 
+    $('btnFoldZoom').addEventListener('click', () => {
+      applyFoldZoom(state.foldZoomLevel + 1);
+      showToast(`Khung hình Fold: ${FOLD_ZOOM_LABELS[state.foldZoomLevel].replace('⤢ ', '')}`, 1500);
+    });
+
+    $('btnTouchLock').addEventListener('click', () => setTouchLock(true));
+    $('btnUnlockTouch').addEventListener('click', (e) => {
+      e.stopPropagation();
+      setTouchLock(false);
+    });
+    let lockRevealTimer = null;
+    $('touchLockOverlay').addEventListener('click', () => {
+      const overlay = $('touchLockOverlay');
+      overlay.classList.add('reveal-btn');
+      clearTimeout(lockRevealTimer);
+      lockRevealTimer = setTimeout(() => overlay.classList.remove('reveal-btn'), 2200);
+    });
+
     $('btnExitFullscreen').addEventListener('click', exitStageFullscreen);
 
     document.addEventListener('fullscreenchange', () => {
@@ -2029,6 +2081,9 @@
         exitStageFullscreen();
       }
     });
+
+    // [v2.2] Touch Gestures: Left Swipe (OLED Brightness), Right Swipe (Volume), Center Hold (2.0x) & Double-Tap (±10s)
+    initTouchGestures();
 
     // Episode Navigation & Actions
     $('btnPrevEp').addEventListener('click', () => {
@@ -2294,6 +2349,155 @@
         $('btnNextEp').click();
       }
     });
+  }
+
+  // [v2.2] Touch Gesture Controller for Mobile & Galaxy Z Fold
+  function initTouchGestures() {
+    let hudTimer = null;
+    let burstTimer = null;
+
+    const showGestureHud = (icon, pct) => {
+      const hud = $('gestureHud');
+      $('gestureHudIcon').textContent = icon;
+      $('gestureHudFill').style.width = `${pct}%`;
+      $('gestureHudValue').textContent = `${pct}%`;
+      hud.classList.remove('hidden');
+      clearTimeout(hudTimer);
+      hudTimer = setTimeout(() => hud.classList.add('hidden'), 750);
+    };
+
+    const showSeekBurst = (side, text) => {
+      const badge = $('seekBurstBadge');
+      badge.textContent = text;
+      badge.classList.remove('hidden', 'left', 'right');
+      badge.classList.add(side);
+      clearTimeout(burstTimer);
+      burstTimer = setTimeout(() => badge.classList.add('hidden'), 650);
+    };
+
+    const bindVerticalSwipe = (zoneEl, onDelta) => {
+      let startY = null;
+      let startVal = 100;
+
+      const onStart = (y) => {
+        if (state.touchLocked) return;
+        startY = y;
+        startVal = onDelta('init', 0);
+      };
+      const onMove = (y, evt) => {
+        if (startY === null || state.touchLocked) return;
+        const dy = startY - y; // swipe up = positive
+        if (Math.abs(dy) > 6 && evt.cancelable) evt.preventDefault();
+        const height = Math.max(160, zoneEl.clientHeight || 240);
+        const deltaPct = Math.round((dy / height) * 100);
+        onDelta('move', startVal + deltaPct);
+      };
+      const onEnd = () => {
+        startY = null;
+      };
+
+      zoneEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        zoneEl.setPointerCapture(e.pointerId);
+        onStart(e.clientY);
+      });
+      zoneEl.addEventListener('pointermove', (e) => onMove(e.clientY, e));
+      zoneEl.addEventListener('pointerup', onEnd);
+      zoneEl.addEventListener('pointercancel', onEnd);
+    };
+
+    // Left Edge: OLED Brightness Dimmer (25% - 100%)
+    bindVerticalSwipe($('gestureLeft'), (phase, val) => {
+      if (phase === 'init') return state.brightnessPct;
+      const clamped = Math.min(100, Math.max(25, val));
+      state.brightnessPct = clamped;
+      $('brightnessOverlay').style.opacity = String(((100 - clamped) / 100).toFixed(2));
+      showGestureHud(clamped <= 45 ? '🌙' : '☀', clamped);
+      return clamped;
+    });
+
+    // Right Edge: Volume Swipe (0% - 100%)
+    bindVerticalSwipe($('gestureRight'), (phase, val) => {
+      if (phase === 'init') {
+        const currentVol = player ? Math.round(player.getVolume() * 100) : state.volumePct;
+        state.volumePct = currentVol;
+        return currentVol;
+      }
+      const clamped = Math.min(100, Math.max(0, val));
+      state.volumePct = clamped;
+      if (player) player.setVolume(clamped / 100);
+      showGestureHud(clamped === 0 ? '🔇' : clamped < 50 ? '🔉' : '🔊', clamped);
+      return clamped;
+    });
+
+    // Center Zone (HTML5 Native mode): Hold for 2.0x speed, Double-Tap for ±10s, Single-Tap for Play/Pause
+    const centerEl = $('gestureCenter');
+    let holdTimer = null;
+    let isHolding2x = false;
+    let lastTapAt = 0;
+    let singleTapTimer = null;
+
+    const releaseHold2x = () => {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+      if (isHolding2x) {
+        isHolding2x = false;
+        if (player) player.endHoldSpeed();
+        $('speedHoldBadge').classList.add('hidden');
+      }
+    };
+
+    centerEl.addEventListener('pointerdown', (e) => {
+      if (state.touchLocked || (e.button !== 0 && e.pointerType === 'mouse')) return;
+      clearTimeout(holdTimer);
+      isHolding2x = false;
+      holdTimer = setTimeout(() => {
+        if (player && player.startHoldSpeed(2.0)) {
+          isHolding2x = true;
+          clearTimeout(singleTapTimer);
+          $('speedHoldBadge').classList.remove('hidden');
+          if (navigator.vibrate) {
+            try {
+              navigator.vibrate(18);
+            } catch (err) {
+              // Ignore vibrate unsupported
+            }
+          }
+        }
+      }, 330);
+    });
+
+    centerEl.addEventListener('pointerup', (e) => {
+      if (isHolding2x) {
+        releaseHold2x();
+        return;
+      }
+      clearTimeout(holdTimer);
+      holdTimer = null;
+      if (state.touchLocked) return;
+
+      const now = Date.now();
+      const rect = centerEl.getBoundingClientRect();
+      const isLeftHalf = e.clientX - rect.left < rect.width / 2;
+
+      if (now - lastTapAt < 280) {
+        clearTimeout(singleTapTimer);
+        lastTapAt = 0;
+        if (player) {
+          const delta = isLeftHalf ? -10 : 10;
+          player.adjustTime(delta);
+          showSeekBurst(isLeftHalf ? 'left' : 'right', isLeftHalf ? '⏪ -10s' : '+10s ⏩');
+        }
+      } else {
+        lastTapAt = now;
+        singleTapTimer = setTimeout(() => {
+          if (player) player.togglePlayPause();
+        }, 260);
+      }
+    });
+
+    centerEl.addEventListener('pointercancel', releaseHold2x);
+    centerEl.addEventListener('pointerleave', releaseHold2x);
   }
 
   // Register Service Worker for PWA

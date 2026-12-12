@@ -533,6 +533,69 @@ window.HybridPlayer = (function () {
       return { appliedToVideo: false, rate: clean, mode: this.mode };
     }
 
+    startHoldSpeed(tempRate = 2.0) {
+      if (this.mode === 'native' && this.nativeVideo) {
+        this.nativeVideo.playbackRate = tempRate;
+        return true;
+      }
+      return false;
+    }
+
+    endHoldSpeed() {
+      if (this.mode === 'native' && this.nativeVideo) {
+        this.nativeVideo.playbackRate = this.playbackRate || 1;
+      }
+    }
+
+    getVolume() {
+      if (this.mode === 'native' && this.nativeVideo) {
+        return this.nativeVideo.muted ? 0 : this.nativeVideo.volume;
+      }
+      if (this.fbVideo) {
+        try {
+          if (this.fbVideo.isMuted && this.fbVideo.isMuted()) return 0;
+          const v = this.fbVideo.getVolume ? this.fbVideo.getVolume() : 1;
+          return typeof v === 'number' && !isNaN(v) ? v : 1;
+        } catch (e) {
+          return 1;
+        }
+      }
+      return 1;
+    }
+
+    setVolume(level) {
+      const clean = Math.min(1, Math.max(0, Number(level)));
+      if (this.mode === 'native' && this.nativeVideo) {
+        this.nativeVideo.muted = clean === 0;
+        this.nativeVideo.volume = clean;
+        return true;
+      }
+      if (this.fbVideo) {
+        try {
+          if (clean === 0 && this.fbVideo.mute) {
+            this.fbVideo.mute();
+          } else {
+            if (this.fbVideo.unmute) this.fbVideo.unmute();
+            if (this.fbVideo.setVolume) this.fbVideo.setVolume(clean);
+          }
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+      return false;
+    }
+
+    togglePlayPause() {
+      if (this.mode === 'native' && this.nativeVideo) {
+        if (this.nativeVideo.paused) {
+          this.nativeVideo.play().catch(() => {});
+        } else {
+          this.nativeVideo.pause();
+        }
+      }
+    }
+
     toggleSmartTimer() {
       if (this.mode === 'native' && this.nativeVideo) {
         if (this.nativeVideo.paused) {
