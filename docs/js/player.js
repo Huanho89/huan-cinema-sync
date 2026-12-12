@@ -626,9 +626,14 @@ window.HybridPlayer = (function () {
       const watchMainEl = document.getElementById('watchMain');
       const placeholderEl = document.getElementById('pipPlaceholder');
       const isStealth = Boolean(options.stealth);
-      const titleText = isStealth ? 'Q4_Notes_Workspace' : (options.title || 'Huan Cinema Sync');
+      const titleText = isStealth ? 'BaoCao_Q4_2026.xlsx - Excel' : (options.title || 'Huan Cinema Sync');
+      const excelFaviconHref =
+        'data:image/svg+xml,' +
+        encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="5" fill="#107c41"/><text x="16" y="23" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="20" font-weight="bold">X</text></svg>'
+        );
 
-      // Close existing Document PiP if already open
+      // Close existing floating/popup window if already open
       if (this.docPipWindow && !this.docPipWindow.closed) {
         this.closeDocumentPiP();
         return { ok: true, active: false, message: 'Đã đưa video về lại tab chính.' };
@@ -644,7 +649,7 @@ window.HybridPlayer = (function () {
         }
       }
 
-      // Tier 1: Native HTML5 Video PiP (only when NOT requesting Stealth Document PiP)
+      // Tier 1: Native HTML5 Video PiP (when clicking normal PiP on HTML5 video)
       if (
         !isStealth &&
         this.mode === 'native' &&
@@ -654,24 +659,26 @@ window.HybridPlayer = (function () {
       ) {
         try {
           await this.nativeVideo.requestPictureInPicture();
-          return { ok: true, active: true, message: '🖼 Đã bật Picture-in-Picture!' };
+          return { ok: true, active: true, message: '🖼 Đã bật Picture-in-Picture (luôn nổi trên cùng)!' };
         } catch (e) {
-          // Fall through to Document PiP
+          // Fall through
         }
       }
 
-      // Tier 2: Chrome / Edge Document Picture-in-Picture API (Full Stealth Controls + works on 100% of FB & HTML5 videos!)
-      if ('documentPictureInPicture' in window && stageEl && watchMainEl) {
+      // Tier 2:
+      // - Stealth Mode (isStealth = true): opens a NORMAL Chrome Mini Popup Window (NOT always-on-top! Covered naturally by Excel/Word/Zalo, with Excel green X favicon & .xlsx title!)
+      // - Normal PiP Mode (isStealth = false): opens Always-On-Top Chrome Document PiP
+      const canUseDocPip = !isStealth && ('documentPictureInPicture' in window);
+      if ((isStealth || canUseDocPip) && stageEl && watchMainEl) {
         try {
           this.readSdkPosition(true);
           this.triggerSync(true);
 
           const isNativeMode = this.mode === 'native' && Boolean(this.nativeVideo);
-          const pipWidth = isStealth ? 380 : 520;
-          const pipHeight = isStealth ? 255 : 340;
+          const pipWidth = isStealth ? 410 : 520;
+          const pipHeight = isStealth ? 275 : 340;
           const videoUrl = this.episode ? (this.episode.canonical_url || this.episode.raw_url) : '';
 
-          // Pause main tab FB player before launching PiP so audio doesn't double
           if (!isNativeMode && this.fbVideo) {
             try {
               this.fbVideo.pause();
@@ -680,11 +687,94 @@ window.HybridPlayer = (function () {
             }
           }
 
-          const pipWin = await window.documentPictureInPicture.requestWindow({
-            width: pipWidth,
-            height: pipHeight
-          });
+          let pipWin = null;
+          if (isStealth) {
+            // Normal Chrome mini popup (NOT pinned on top — behaves like any normal Windows app window!)
+            const left = Math.max(40, (window.screen.availWidth || 1280) - pipWidth - 36);
+            const top = Math.max(40, (window.screen.availHeight || 720) - pipHeight - 60);
+            if (!isNativeMode) {
+              const basePath = window.location.pathname.endsWith('/')
+                ? window.location.pathname
+                : window.location.pathname.endsWith('.html')
+                  ? window.location.pathname.replace(/[^/]+$/, '')
+                  : window.location.pathname + '/';
+              const pipUrl = new URL(basePath + 'pip.html', window.location.origin);
+              pipUrl.searchParams.set('href', videoUrl);
+              pipUrl.searchParams.set('t', String(Math.floor(this.currentSec || 0)));
+              pipUrl.searchParams.set('appId', getFbAppId() || '');
+              pipUrl.searchParams.set('epId', this.episode ? this.episode.episode_id : '');
+              pipUrl.searchParams.set('title', titleText);
+              pipUrl.searchParams.set('stealth', '1');
+              pipUrl.searchParams.set('standalone', '1');
+
+              pipWin = window.open(
+                pipUrl.toString(),
+                'hcs_stealth_mini',
+                `popup=yes,width=${pipWidth},height=${pipHeight},left=${left},top=${top},resizable=yes`
+              );
+              if (!pipWin) {
+                return { ok: false, active: false, message: 'Trình duyệt đang chặn cửa sổ popup — hãy bấm "Cho phép popup" ở góc phải thanh địa chỉ!' };
+              }
+              this.docPipWindow = pipWin;
+              stageEl.classList.add('hidden');
+              if (placeholderEl) placeholderEl.classList.remove('hidden');
+              if (options.onToggle) options.onToggle(true, true);
+
+              const onPopupMsg = (ev) => {
+                if (ev.origin !== window.location.origin || !ev.data) return;
+                if (ev.data.type === 'hcs_pip_close') {
+                  this.closeDocumentPiP();
+                } else if (ev.data.type === 'hcs_pip_sync' && ev.data.currentSec > 0) {
+                  this.currentSec = Math.floor(ev.data.currentSec);
+                  this.emitTimeUpdate();
+                  this.triggerSync(Boolean(ev.data.force), { reason: ev.data.reason || 'pip' });
+                }
+              };
+              window.addEventListener('message', onPopupMsg);
+
+              const closePoll = setInterval(() => {
+                if (!this.docPipWindow || this.docPipWindow.closed) {
+                  clearInterval(closePoll);
+                  window.removeEventListener('message', onPopupMsg);
+                  if (placeholderEl) placeholderEl.classList.add('hidden');
+                  stageEl.classList.remove('hidden');
+                  this.docPipWindow = null;
+                  if (options.onToggle) options.onToggle(false, false);
+                }
+              }, 500);
+
+              return {
+                ok: true,
+                active: true,
+                message: '🥷 Đã mở Cửa sổ Mini Ẩn mình (bị app khác đè lên tự nhiên, tiêu đề & icon Excel)!'
+              };
+            }
+
+            pipWin = window.open(
+              '',
+              'hcs_stealth_mini',
+              `popup=yes,width=${pipWidth},height=${pipHeight},left=${left},top=${top},resizable=yes`
+            );
+            if (!pipWin) {
+              return { ok: false, active: false, message: 'Trình duyệt đang chặn cửa sổ popup — hãy bấm "Cho phép popup" ở góc phải thanh địa chỉ!' };
+            }
+            pipWin.document.open();
+            pipWin.document.write('<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title></title></head><body></body></html>');
+            pipWin.document.close();
+          } else {
+            pipWin = await window.documentPictureInPicture.requestWindow({
+              width: pipWidth,
+              height: pipHeight
+            });
+          }
           this.docPipWindow = pipWin;
+
+          // Set authentic Excel green "X" favicon for the popup window & Windows Taskbar!
+          const favLink = pipWin.document.createElement('link');
+          favLink.rel = 'icon';
+          favLink.type = 'image/svg+xml';
+          favLink.href = excelFaviconHref;
+          pipWin.document.head.appendChild(favLink);
 
           // For Facebook Embed mode: host our same-origin HTTPS page (./pip.html) inside Document PiP!
           // This gives Facebook JS SDK a genuine https://huanho89.github.io origin (avoiding Chrome's about:blank iframe block!)
@@ -917,7 +1007,8 @@ window.HybridPlayer = (function () {
           if (placeholderEl) placeholderEl.classList.remove('hidden');
           if (options.onToggle) options.onToggle(true, isStealth);
 
-          pipWin.addEventListener('pagehide', () => {
+          const restoreFromPip = () => {
+            if (!this.docPipWindow) return;
             const shouldResumeBack = this.nativeVideo && !this.nativeVideo.paused;
             stageEl.style.opacity = '';
             stageEl.style.filter = '';
@@ -932,13 +1023,16 @@ window.HybridPlayer = (function () {
             }
             this.docPipWindow = null;
             if (options.onToggle) options.onToggle(false, false);
-          });
+          };
+
+          pipWin.addEventListener('pagehide', restoreFromPip);
+          pipWin.addEventListener('beforeunload', restoreFromPip);
 
           return {
             ok: true,
             active: true,
             message: isStealth
-              ? '🥷 Đã bật PiP Ẩn mình (rê chuột ra tự mờ, bấm Esc ngụy trang & tắt tiếng ngay!)'
+              ? '🥷 Đã mở Cửa sổ Mini Ẩn mình (bị app khác đè lên tự nhiên, bấm Esc hiện Excel ngẫu nhiên)!'
               : '🖼 Đã mở cửa sổ nổi Chrome (PiP)!'
           };
         } catch (e) {

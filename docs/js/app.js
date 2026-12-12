@@ -1988,13 +1988,13 @@
           const stealthBtn = $('btnStealthPiP');
           if (topBtn) {
             topBtn.classList.toggle('pip-active', isActive && !wasStealth);
-            topBtn.textContent = isActive && !wasStealth ? '↩ Thoát PiP' : '🖼 PiP';
+            topBtn.textContent = isActive && !wasStealth ? '↩ Thoát PiP' : '🖼 PiP nổi';
           }
           if (stealthBtn) {
             stealthBtn.classList.toggle('pip-active', isActive && wasStealth);
-            stealthBtn.textContent = isActive && wasStealth ? '↩ Thoát Ẩn mình' : '🥷 PiP Ẩn mình';
+            stealthBtn.textContent = isActive && wasStealth ? '↩ Đóng cửa sổ' : '🥷 Cửa sổ Ẩn mình';
           }
-          document.title = isActive && wasStealth ? 'Q4_Notes_Workspace' : 'Huan Cinema Sync';
+          document.title = isActive && wasStealth ? 'BaoCao_Q4_2026.xlsx - Excel' : 'Huan Cinema Sync';
         }
       });
       showToast(res.message, 3200);

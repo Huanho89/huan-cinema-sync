@@ -4,6 +4,17 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.7.0] - 2026-12-12
+
+### Changed
+- **Nâng cấp `🥷 Cửa sổ Ẩn mình` sang Cửa sổ Chrome Mini KHÔNG ghim trên cùng (v2.7):**
+  - **Không bị nổi đè lên các ứng dụng khác:** Chuyển `🥷 Cửa sổ Ẩn mình` từ Document PiP (luôn Always-On-Top) sang cửa sổ Chrome Popup thông thường (`window.open(..., 'popup=yes')`) trong [player.js](file:///d:/xem phim link FB/docs/js/player.js) — khi click sang Excel, Word, Zalo, Teams sẽ bị đè lên tự nhiên như 1 cửa sổ Windows bình thường!
+  - **Đổi luôn tiêu đề cửa sổ & Favicon thành Microsoft Excel:** Cửa sổ mini hiện tên file `BaoCao_Q4_2026.xlsx - Excel` cùng biểu tượng chữ **`X` xanh lá Excel** trên cả thanh tiêu đề lẫn Taskbar Windows ([player.js](file:///d:/xem phim link FB/docs/js/player.js), [pip.html](file:///d:/xem phim link FB/docs/pip.html)).
+  - **Vẫn giữ song song 2 nút rõ ràng** trong [index.html](file:///d:/xem phim link FB/docs/index.html) & [app.js](file:///d:/xem phim link FB/docs/js/app.js): **`🖼 PiP nổi`** (luôn nằm trên cùng) và **`🥷 Cửa sổ Ẩn mình`** (bị app khác đè lên tự nhiên + full Excel Sheet Tabs & Boss Key `Esc`); nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.7`.
+  - **Developer**: Hỗ trợ liền mạch cả HTML5 Native `<video>` (di chuyển trực tiếp không reload) lẫn Facebook Embed (`pip.html` standalone), tự khôi phục về tab chính trên `pagehide`/`beforeunload`.
+  - **PM**: Giải quyết cùng lúc 2 nhu cầu của người dùng: không nổi đè app khác và đổi được tiêu đề/icon cửa sổ giống hệt file Excel.
+  - **Người dùng cuối**: Mở `🥷 Cửa sổ Ẩn mình` góc màn hình, bấm sang Excel/Zalo là che khuất ngay tự nhiên, và trên thanh Taskbar/Tiêu đề hiển thị đúng icon `X` xanh lá + tên file `.xlsx`.
+
 ## [2.6.1] - 2026-12-12
 
 ### Changed
