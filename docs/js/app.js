@@ -1972,11 +1972,31 @@
       }
     });
 
-    // [v2.3] Picture-in-Picture & Audio Boost (100% -> 125% -> 150% -> 200%)
-    $('btnPiP').addEventListener('click', async () => {
+    // [v2.4] Dual Picture-in-Picture (Native Video PiP + Chrome Document PiP for Facebook Embed) & Audio Boost
+    const triggerPiP = async () => {
       if (!player) return;
-      const res = await player.requestPiP();
+      const mov = state.movies.find((m) => m.movie_id === state.activeMovieId);
+      const ep = state.episodes.find((e) => e.episode_id === state.activeEpisodeId);
+      const titleText = mov
+        ? `${mov.title}${ep ? ' • ' + (ep.title || 'Tập ' + ep.episode_number) : ''}`
+        : 'Huan Cinema Sync';
+      const res = await player.requestPiP({
+        title: titleText,
+        onToggle: (isActive) => {
+          const topBtn = $('btnTopPiP');
+          if (topBtn) {
+            topBtn.classList.toggle('pip-active', isActive);
+            topBtn.textContent = isActive ? '↩ Thoát PiP' : '🖼 PiP';
+          }
+        }
+      });
       showToast(res.message, 2800);
+    };
+
+    $('btnPiP').addEventListener('click', triggerPiP);
+    $('btnTopPiP').addEventListener('click', triggerPiP);
+    $('btnRestoreFromPip').addEventListener('click', () => {
+      if (player) player.closeDocumentPiP();
     });
 
     $('btnCycleBoost').addEventListener('click', async (e) => {
@@ -2472,6 +2492,9 @@
       } else if (e.key === 'd' || e.key === 'D') {
         e.preventDefault();
         setLightsOff(!state.lightsOff);
+      } else if (e.key === 'i' || e.key === 'I') {
+        e.preventDefault();
+        $('btnTopPiP').click();
       } else if (e.key === '[') {
         e.preventDefault();
         const steps = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5];

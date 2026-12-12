@@ -123,6 +123,7 @@
           <span id="watchEpSubtitle" class="watch-subtitle">Tập 1</span>
         </div>
         <div class="watch-topbar-right">
+          <button type="button" class="btn-ghost" id="btnTopPiP" title="Cửa sổ nổi Picture-in-Picture trên Chrome (Phím I)">🖼 PiP</button>
           <button type="button" class="btn-ghost" id="btnLightsOff" title="Làm tối xung quanh rạp phim (Phím D)">💡 Tắt đèn</button>
           <button type="button" class="btn-ghost hide-mobile" id="btnCinemaMode" title="Mở rộng toàn chiều ngang">⛶ Rạp phim</button>
           <button type="button" class="btn-ghost" id="btnEditCurrentMovie">✎ Sửa phim</button>
@@ -137,7 +138,15 @@
 
       <div class="watch-layout" id="watchLayout">
         <!-- Left: Video Stage & Hybrid Controls -->
-        <div class="watch-main">
+        <div class="watch-main" id="watchMain">
+          <!-- [v2.4] Placeholder shown while video is popped out into Chrome Document PiP -->
+          <div id="pipPlaceholder" class="pip-placeholder hidden">
+            <div class="pip-placeholder-icon">🖼</div>
+            <strong>Video đang phát trong cửa sổ nổi Chrome (Picture-in-Picture)</strong>
+            <p class="form-hint">Bạn có thể chuyển sang tab hoặc ứng dụng khác, cửa sổ phim vẫn luôn nổi phía trên.</p>
+            <button type="button" class="btn-amber-sm" id="btnRestoreFromPip">↩ Đưa video về lại đây</button>
+          </div>
+
           <div class="player-stage" id="playerStage">
             <div id="fbPlayerHost" class="fb-player-host"></div>
 
@@ -276,7 +285,7 @@
             </div>
 
             <div class="shortcuts-hint hide-mobile">
-              Phím tắt PC: <code>←/→</code> ±30s · <code>[ / ]</code> Tốc độ · <code>Space</code> Play/Pause · <code>S</code> Đẩy máy khác · <code>D</code> Tắt đèn · <code>F</code> Toàn màn hình · <code>B</code> Lưu mốc · <code>P/N</code> Tập trước/sau
+              Phím tắt PC: <code>←/→</code> ±30s · <code>[ / ]</code> Tốc độ · <code>Space</code> Play/Pause · <code>I</code> PiP · <code>S</code> Đẩy máy khác · <code>D</code> Tắt đèn · <code>F</code> Toàn màn hình · <code>P/N</code> Tập trước/sau
             </div>
           </div>
 

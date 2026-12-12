@@ -32,6 +32,7 @@ window.HybridPlayer = (function () {
       this.audioCtx = null;
       this.gainNode = null;
       this.audioBoost = 1;
+      this.docPipWindow = null;
       this.loadToken = 0;
 
       this.currentSec = 0;
@@ -609,23 +610,150 @@ window.HybridPlayer = (function () {
       }
     }
 
-    async requestPiP() {
-      if (this.mode !== 'native' || !this.nativeVideo) {
-        return { ok: false, message: 'Cửa sổ nổi (PiP) chỉ hỗ trợ khi phát ở chế độ ⚡ HTML5 Native.' };
-      }
-      if (!document.pictureInPictureEnabled || !this.nativeVideo.requestPictureInPicture) {
-        return { ok: false, message: 'Trình duyệt này chưa hỗ trợ Picture-in-Picture.' };
-      }
-      try {
-        if (document.pictureInPictureElement) {
-          await document.exitPictureInPicture();
-          return { ok: true, message: 'Đã thoát Cửa sổ nổi (PiP).' };
+    closeDocumentPiP() {
+      if (this.docPipWindow && !this.docPipWindow.closed) {
+        try {
+          this.docPipWindow.close();
+        } catch (e) {
+          // Ignore close errors
         }
-        await this.nativeVideo.requestPictureInPicture();
-        return { ok: true, message: '🖼 Đã bật Cửa sổ nổi — Bạn có thể chuyển sang Zalo/app khác!' };
-      } catch (e) {
-        return { ok: false, message: 'Hãy bấm phát video trước rồi bật Cửa sổ nổi (PiP).' };
       }
+      this.docPipWindow = null;
+    }
+
+    async requestPiP(options = {}) {
+      const stageEl = document.getElementById('playerStage');
+      const watchMainEl = document.getElementById('watchMain');
+      const placeholderEl = document.getElementById('pipPlaceholder');
+      const titleText = options.title || 'Huan Cinema Sync';
+
+      // Close existing Document PiP if already open
+      if (this.docPipWindow && !this.docPipWindow.closed) {
+        this.closeDocumentPiP();
+        return { ok: true, active: false, message: 'Đã đưa video về lại tab chính.' };
+      }
+
+      // Close existing Video PiP if already open
+      if (document.pictureInPictureElement) {
+        try {
+          await document.exitPictureInPicture();
+          return { ok: true, active: false, message: 'Đã thoát Cửa sổ nổi (PiP).' };
+        } catch (e) {
+          // Continue
+        }
+      }
+
+      // Tier 1: Native HTML5 Video PiP (seamless zero-reload on Desktop Chrome & Android Chrome)
+      if (
+        this.mode === 'native' &&
+        this.nativeVideo &&
+        document.pictureInPictureEnabled &&
+        this.nativeVideo.requestPictureInPicture
+      ) {
+        try {
+          await this.nativeVideo.requestPictureInPicture();
+          return { ok: true, active: true, message: '🖼 Đã bật Picture-in-Picture!' };
+        } catch (e) {
+          // Fall through to Document PiP if available
+        }
+      }
+
+      // Tier 2: Chrome / Edge Document Picture-in-Picture API (works on ALL Facebook Embed & Iframe videos!)
+      if ('documentPictureInPicture' in window && stageEl && watchMainEl) {
+        try {
+          // Flush current timestamp before popping out (moving an iframe reloads it inside PiP)
+          this.readSdkPosition(true);
+          this.triggerSync(true);
+
+          const pipWin = await window.documentPictureInPicture.requestWindow({
+            width: 520,
+            height: 332
+          });
+          this.docPipWindow = pipWin;
+
+          // Inject minimal dark cinema styling into the floating Chrome PiP window
+          const style = pipWin.document.createElement('style');
+          style.textContent = `
+            * { box-sizing: border-box; }
+            html, body {
+              margin: 0; padding: 0; width: 100%; height: 100%;
+              background: #0b0c0e; color: #f4f1ea;
+              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+              display: flex; flex-direction: column; overflow: hidden;
+            }
+            .player-stage {
+              position: relative; flex: 1; width: 100%; min-height: 0;
+              background: #000; overflow: hidden;
+            }
+            .fb-player-host, .fb-video, .fb-video > span, iframe, video {
+              display: block !important; width: 100% !important; height: 100% !important; border: none !important;
+            }
+            .hidden { display: none !important; }
+            .brightness-overlay { position: absolute; inset: 0; background: #000; pointer-events: none; z-index: 6; }
+            .pip-bar {
+              height: 36px; padding: 0 10px;
+              background: #14161a; border-top: 1px solid rgba(255,255,255,0.1);
+              display: flex; align-items: center; justify-content: space-between; gap: 8px;
+              font-size: 12px;
+            }
+            .pip-bar-title {
+              white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+              color: #f59e0b; font-weight: 600; flex: 1;
+            }
+            .pip-bar-btn {
+              background: #1c1f26; color: #f4f1ea; border: 1px solid rgba(255,255,255,0.16);
+              border-radius: 6px; padding: 4px 10px; font-size: 11.5px; font-weight: 600;
+              cursor: pointer; white-space: nowrap;
+            }
+            .pip-bar-btn:hover { border-color: #f59e0b; color: #f59e0b; }
+          `;
+          pipWin.document.head.appendChild(style);
+          pipWin.document.title = titleText;
+
+          // Move #playerStage into the always-on-top Chrome PiP window
+          pipWin.document.body.appendChild(stageEl);
+
+          const bar = pipWin.document.createElement('div');
+          bar.className = 'pip-bar';
+          bar.innerHTML = `<span class="pip-bar-title"></span><button type="button" class="pip-bar-btn">↩ Đưa về tab chính</button>`;
+          bar.querySelector('.pip-bar-title').textContent = titleText;
+          bar.querySelector('.pip-bar-btn').addEventListener('click', () => pipWin.close());
+          pipWin.document.body.appendChild(bar);
+
+          if (placeholderEl) placeholderEl.classList.remove('hidden');
+          if (options.onToggle) options.onToggle(true);
+
+          // Automatically restore #playerStage back to the main tab when PiP window closes
+          pipWin.addEventListener('pagehide', () => {
+            if (placeholderEl) {
+              placeholderEl.classList.add('hidden');
+              placeholderEl.after(stageEl);
+            } else {
+              watchMainEl.prepend(stageEl);
+            }
+            this.docPipWindow = null;
+            if (options.onToggle) options.onToggle(false);
+          });
+
+          return {
+            ok: true,
+            active: true,
+            message: '🖼 Đã mở cửa sổ nổi Chrome (PiP) — Luôn nổi trên mọi tab & ứng dụng!'
+          };
+        } catch (e) {
+          return {
+            ok: false,
+            active: false,
+            message: 'Không thể mở cửa sổ nổi Chrome: ' + (e.message || 'Vui lòng thử lại.')
+          };
+        }
+      }
+
+      return {
+        ok: false,
+        active: false,
+        message: 'Trình duyệt hiện tại chưa hỗ trợ Picture-in-Picture cho chế độ Facebook Embed (hãy dùng Chrome/Edge PC mới nhất hoặc chế độ ⚡ HTML5 Native).'
+      };
     }
 
     async setAudioBoost(multiplier) {
@@ -891,6 +1019,7 @@ window.HybridPlayer = (function () {
     }
 
     destroy() {
+      this.closeDocumentPiP();
       this.loadToken += 1;
       this.readSdkPosition(true);
       this.triggerSync(false, { keepalive: true, minDelta: 2, reason: 'destroy' });

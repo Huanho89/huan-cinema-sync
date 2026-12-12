@@ -2138,3 +2138,32 @@ body.lights-off #btnLightsOff {
     aspect-ratio: auto;
   }
 }
+
+/* [v2.4] Chrome Document Picture-in-Picture Placeholder */
+.pip-placeholder {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--accent-amber);
+  background: linear-gradient(145deg, var(--bg-surface), var(--bg-base));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  padding: 20px;
+}
+.pip-placeholder-icon {
+  font-size: 36px;
+}
+.pip-placeholder p {
+  margin: 0 0 6px;
+  max-width: 400px;
+}
+
+.btn-ghost.pip-active {
+  background: var(--accent-amber-soft);
+  border-color: var(--accent-amber);
+  color: var(--accent-amber);
+}

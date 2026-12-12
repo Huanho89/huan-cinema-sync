@@ -4,6 +4,16 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.4.0] - 2026-12-12
+
+### Added
+- Nâng cấp **Picture-in-Picture (PiP) toàn diện cho trình duyệt Chrome (v2.4)**:
+  - **Dual PiP Architecture:** Tự động dùng **Native Video PiP** (`video.requestPictureInPicture()`) khi ở chế độ `⚡ HTML5 Native`, và tự động nâng cấp sang **Chrome Document Picture-in-Picture API (`window.documentPictureInPicture`)** khi phát video qua **Facebook Embed / Iframe** trên Chrome/Edge PC — bật cửa sổ nổi Always-On-Top chạy được trên **100% link Facebook** (nổi phía trên mọi tab & ứng dụng như Word, Excel, Zalo)!
+  - **Nút `🖼 PiP` 1 chạm (phím tắt `I`)** ngay trên thanh tiêu đề màn hình Xem phim + khung chờ `#pipPlaceholder` có nút **`↩ Đưa video về lại đây`** và tự động hoàn trả khung video khi đóng cửa sổ nổi.
+  - **Developer**: Cập nhật [index.html](file:///d:/xem phim link FB/docs/index.html), [styles.css](file:///d:/xem phim link FB/docs/css/styles.css), [player.js](file:///d:/xem phim link FB/docs/js/player.js), [app.js](file:///d:/xem phim link FB/docs/js/app.js), và nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.4`.
+  - **PM**: Đáp ứng nhu cầu vừa làm việc trên PC vừa mở cửa sổ xem phim nổi trên Chrome với mọi video Facebook.
+  - **Người dùng cuối**: Chỉ cần bấm **`🖼 PiP`** (hoặc phím **`I`**) trên Chrome PC là có ngay cửa sổ phim luôn nổi trên cùng để vừa cày phim vừa làm việc khác.
+
 ## [2.3.1] - 2026-12-12
 
 ### Changed
