@@ -146,6 +146,45 @@
       });
   }
 
+  // Always resolves the exact last-watched episode independently for each movie
+  function getLastWatchedEpisodeForMovie(movie) {
+    if (!movie) return null;
+    const eps = getEpisodesForMovie(movie.movie_id);
+    if (eps.length === 0) return null;
+
+    if (movie.current_episode_id) {
+      const explicit = eps.find((e) => e.episode_id === movie.current_episode_id);
+      if (explicit) return explicit;
+    }
+
+    const withHistory = eps
+      .filter((e) => e.last_watched_at || (e.current_time_sec || 0) > 0)
+      .sort((a, b) => new Date(b.last_watched_at || 0) - new Date(a.last_watched_at || 0));
+    if (withHistory.length > 0) return withHistory[0];
+
+    return eps[0];
+  }
+
+  function rememberSelectedEpisode(movieId, episodeId) {
+    const mov = state.movies.find((m) => m.movie_id === movieId);
+    if (!mov || !episodeId) return;
+    const now = new Date().toISOString();
+    mov.current_episode_id = episodeId;
+    mov.last_watched_at = now;
+    if (mov.status === 'plan_to_watch' || mov.status === 'paused') {
+      mov.status = 'watching';
+    }
+    API.saveCache(state);
+    if (getGasUrl()) {
+      API.saveMovie({
+        movie_id: mov.movie_id,
+        current_episode_id: episodeId,
+        last_watched_at: now,
+        status: mov.status
+      }).catch(() => {});
+    }
+  }
+
   function getBookmarksForEpisode(episodeId) {
     return state.bookmarks
       .filter((bm) => bm.episode_id === episodeId)
@@ -405,8 +444,7 @@
       return;
     }
 
-    const eps = getEpisodesForMovie(movie.movie_id);
-    const curEp = eps.find((e) => e.episode_id === movie.current_episode_id) || eps[0];
+    const curEp = getLastWatchedEpisodeForMovie(movie);
     if (!curEp) {
       heroEl.classList.add('hidden');
       return;
@@ -505,7 +543,7 @@
     const watchingMovies = state.movies
       .filter((m) => m.status === 'watching' || (m.last_watched_at && m.status !== 'completed'))
       .sort((a, b) => new Date(b.last_watched_at || 0) - new Date(a.last_watched_at || 0))
-      .slice(0, 6);
+      .slice(0, 18);
 
     if (watchingMovies.length === 0) {
       section.classList.add('hidden');
@@ -517,8 +555,7 @@
 
     rail.innerHTML = watchingMovies
       .map((movie) => {
-        const eps = getEpisodesForMovie(movie.movie_id);
-        const curEp = eps.find((e) => e.episode_id === movie.current_episode_id) || eps[0];
+        const curEp = getLastWatchedEpisodeForMovie(movie);
         const epLabel = curEp
           ? `${curEp.title || 'Tập ' + curEp.episode_number} • ${formatTime(curEp.current_time_sec)}` +
             (curEp.last_device_name ? ` • ${curEp.last_device_name}` : '')
@@ -603,11 +640,11 @@
         const eps = getEpisodesForMovie(movie.movie_id);
         const doneCount = eps.filter((e) => e.is_completed).length;
         const typeBadge = movie.type === 'series' ? `Phim bộ • ${eps.length} tập` : 'Phim lẻ';
-        const curEp = eps.find((e) => e.episode_id === movie.current_episode_id) || eps[0];
-        const timeMeta =
-          curEp && curEp.current_time_sec > 0
-            ? `${curEp.title || 'Tập ' + curEp.episode_number} (${formatTime(curEp.current_time_sec)})`
-            : STATUS_LABELS[movie.status] || 'Chưa xem';
+        const curEp = getLastWatchedEpisodeForMovie(movie);
+        const hasSavedMilestone = Boolean(curEp && (curEp.current_time_sec > 0 || curEp.last_watched_at));
+        const timeMeta = hasSavedMilestone
+          ? `${curEp.title || 'Tập ' + curEp.episode_number} • ${formatTime(curEp.current_time_sec)}${curEp.duration_sec > 0 ? ' / ' + formatTime(curEp.duration_sec) : ''}`
+          : STATUS_LABELS[movie.status] || 'Chưa xem';
 
         const seriesProgressHtml =
           movie.type === 'series' && eps.length > 0
@@ -638,7 +675,7 @@
             <div class="movie-body">
               <h3 class="movie-title">${escapeHtml(movie.title)}</h3>
               <div class="movie-meta">
-                <span>${escapeHtml(timeMeta)}</span>
+                <span class="${hasSavedMilestone ? 'card-milestone' : ''}">${escapeHtml(timeMeta)}</span>
                 ${seriesProgressHtml}
               </div>
               ${movie.tags ? `<div class="movie-tags">${escapeHtml(movie.tags)}</div>` : ''}
@@ -657,10 +694,16 @@
     const movie = state.movies.find((m) => m.movie_id === movieId);
     if (!movie) return;
 
+    // Flush current movie's progress before switching directly to another movie
+    if (player && state.activeMovieId && state.activeMovieId !== movieId) {
+      player.readSdkPosition(true);
+      player.triggerSync(true, { keepalive: true });
+    }
+
     const eps = getEpisodesForMovie(movieId);
     const targetEp =
       (specificEpisodeId && eps.find((e) => e.episode_id === specificEpisodeId)) ||
-      eps.find((e) => e.episode_id === movie.current_episode_id) ||
+      getLastWatchedEpisodeForMovie(movie) ||
       eps[0] ||
       null;
 
@@ -2201,6 +2244,7 @@
       if (idx > 0) {
         if (player) player.triggerSync(true);
         state.activeEpisodeId = eps[idx - 1].episode_id;
+        rememberSelectedEpisode(state.activeMovieId, state.activeEpisodeId);
         loadActiveEpisode();
         renderWatchSidebar();
       }
@@ -2212,6 +2256,7 @@
       if (idx >= 0 && idx < eps.length - 1) {
         if (player) player.triggerSync(true);
         state.activeEpisodeId = eps[idx + 1].episode_id;
+        rememberSelectedEpisode(state.activeMovieId, state.activeEpisodeId);
         loadActiveEpisode();
         renderWatchSidebar();
       }
@@ -2329,6 +2374,7 @@
       if (item && item.dataset.selectEp !== state.activeEpisodeId) {
         if (player) player.triggerSync(true);
         state.activeEpisodeId = item.dataset.selectEp;
+        rememberSelectedEpisode(state.activeMovieId, state.activeEpisodeId);
         loadActiveEpisode();
         renderWatchSidebar();
       }

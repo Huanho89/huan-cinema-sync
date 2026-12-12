@@ -1303,6 +1303,13 @@ button, input, select, textarea {
   color: var(--accent-green);
 }
 
+.card-milestone {
+  color: var(--accent-amber);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
 /* Clean Cinema Controls & Dropdown Menus (v1.5) */
 .primary-row {
   gap: 8px;

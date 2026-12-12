@@ -4,6 +4,14 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.3.1] - 2026-12-12
+
+### Changed
+- **Củng cố lưu tiến độ độc lập cho từng bộ phim khi cày nhiều phim song song (v2.3.1):**
+  - **Developer**: Bổ sung `getLastWatchedEpisodeForMovie()` & `rememberSelectedEpisode()` trong [app.js](file:///d:/xem phim link FB/docs/js/app.js) — tự động lưu ngay con trỏ tập đang chọn khi chuyển tập (kể cả chưa phát quá 10s), tự xả mốc phim cũ trước khi nhảy sang phim khác, mở rộng danh sách **Tiếp tục xem** lên tối đa 18 phim, và làm nổi bật mốc đã lưu (`Tập X • HH:MM:SS / Tổng`) bằng màu hổ phách trên mọi thẻ phim trong [styles.css](file:///d:/xem phim link FB/docs/css/styles.css); nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.3.1`.
+  - **PM**: Đảm bảo mọi bộ phim trong thư viện đều giữ độc lập tập & cột mốc cuối cùng không bị sót hay đè nhau khi người dùng xem nhiều phim cùng lúc.
+  - **Người dùng cuối**: Có thể cày song song 10–18 bộ phim cùng lúc; mở bất kỳ phim nào cũng quay về đúng tập & đúng giây cuối cùng của riêng bộ phim đó, đồng thời nhìn thấy ngay cột mốc nổi bật trên từng thẻ phim ngoài thư viện.
+
 ## [2.3.0] - 2026-12-12
 
 ### Added
