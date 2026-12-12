@@ -169,6 +169,11 @@ function doPost(e) {
         return jsonResponse({ ok: true, data: resolved });
       }
 
+      case 'getDirectStream': {
+        var streamInfo = extractFacebookDirectStream(payload.url || '');
+        return jsonResponse({ ok: true, data: streamInfo });
+      }
+
       case 'importBatch': {
         var imported = dbImportBatch(payload);
         return jsonResponse({ ok: true, data: imported });

@@ -4,6 +4,16 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.1.0] - 2026-12-12
+
+### Added
+- Bổ sung **Trình phát Native HTML5 (`<video>`) & Tốc độ phát `0.75x → 2.5x`** theo Phương án 1:
+  - **Backend GAS Direct Stream Extractor:** Thêm `extractFacebookDirectStream()` (thử 3 nguồn Embed Plugin / Desktop Watch / Mobile Web + cache 25 phút trong `ScriptCache` + pass-through trực tiếp cho link `.mp4`) trong [LinkResolver.js](file:///d:/xem phim link FB/gas/LinkResolver.js) và route `getDirectStream` trong [Code.js](file:///d:/xem phim link FB/gas/Code.js).
+  - **Frontend Native HTML5 Player & Speed Control:** Nâng cấp [player.js](file:///d:/xem phim link FB/docs/js/player.js) theo kiến trúc 3 tầng (Ưu tiên HTML5 `<video>` có `referrerpolicy="no-referrer"`, tự động fallback `HD → SD → FB Embed` nếu Facebook chặn hoặc link CDN hết hạn), thêm nút **`⚡ 1x`** (`0.75x / 1x / 1.25x / 1.5x / 1.75x / 2x / 2.5x`) lưu tốc độ ưa thích trong [config.js](file:///d:/xem phim link FB/docs/js/config.js), [api.js](file:///d:/xem phim link FB/docs/js/api.js), [index.html](file:///d:/xem phim link FB/docs/index.html), [styles.css](file:///d:/xem phim link FB/docs/css/styles.css), [app.js](file:///d:/xem phim link FB/docs/js/app.js) + phím tắt PC `[` / `]`; nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.1`.
+  - **Developer**: Tối ưu timeout 4.5s khi gọi `getDirectStream` để không bao giờ làm chậm trải nghiệm tải video; tự động khớp tốc độ cho cả Smart Timer khi fallback.
+  - **PM**: Đáp ứng nhu cầu tăng tốc xem phim bộ dài (`1.25x`, `1.5x`, `2x`) trên cả PC lẫn Mobile mà không cần cài thêm Extension.
+  - **Người dùng cuối**: Khi trích xuất được luồng gốc (`⚡ HTML5 Native`), xem phim với đầy đủ tốc độ `x1.5 / x2`, toàn màn hình gốc và tự chốt mốc chính xác 100% trên cả điện thoại lẫn máy tính; nếu Facebook chặn link nào thì vẫn phát bình thường qua Facebook Embed.
+
 ## [2.0.0] - 2026-12-10
 
 ### Added

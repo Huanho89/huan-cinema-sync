@@ -176,9 +176,22 @@
 
             <!-- Row 1: Primary high-frequency controls -->
             <div class="sync-controls-row primary-row">
-              <button type="button" class="btn-control" id="btnTimerToggle" title="Bật/tạm dừng đồng hồ đếm thời gian xem (Space)">
+              <button type="button" class="btn-control" id="btnTimerToggle" title="Bật/tạm dừng (Space)">
                 ▶ Đếm giờ
               </button>
+              <!-- Speed Selector [v2.1] -->
+              <div class="dropdown-wrap">
+                <button type="button" class="btn-control btn-speed" id="btnSpeedMenu" title="Tốc độ phát (Phím [ / ])">⚡ 1x</button>
+                <div id="menuSpeed" class="dropdown-menu hidden">
+                  <button type="button" class="dropdown-item" data-speed="0.75">0.75x (Chậm)</button>
+                  <button type="button" class="dropdown-item" data-speed="1">1x (Chuẩn)</button>
+                  <button type="button" class="dropdown-item" data-speed="1.25">1.25x</button>
+                  <button type="button" class="dropdown-item" data-speed="1.5">1.5x (Nhanh)</button>
+                  <button type="button" class="dropdown-item" data-speed="1.75">1.75x</button>
+                  <button type="button" class="dropdown-item" data-speed="2">2x (Siêu nhanh)</button>
+                  <button type="button" class="dropdown-item" data-speed="2.5">2.5x</button>
+                </div>
+              </div>
               <div class="manual-time-group">
                 <input type="text" id="manualTimeInput" placeholder="MM:SS" inputmode="decimal" aria-label="Nhập mốc thời gian">
                 <button type="button" class="btn-amber-sm" id="btnApplyManualTime">Chốt mốc</button>
@@ -225,7 +238,7 @@
             </div>
 
             <div class="shortcuts-hint hide-mobile">
-              Phím tắt PC: <code>←/→</code> ±30s · <code>Space</code> Đếm giờ · <code>S</code> Đẩy máy khác · <code>D</code> Tắt đèn · <code>F</code> Toàn màn hình · <code>B</code> Lưu mốc · <code>C</code> Rạp phim · <code>P/N</code> Tập trước/sau
+              Phím tắt PC: <code>←/→</code> ±30s · <code>[ / ]</code> Tốc độ · <code>Space</code> Play/Pause · <code>S</code> Đẩy máy khác · <code>D</code> Tắt đèn · <code>F</code> Toàn màn hình · <code>B</code> Lưu mốc · <code>P/N</code> Tập trước/sau
             </div>
           </div>
 

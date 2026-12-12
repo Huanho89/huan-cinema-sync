@@ -143,6 +143,7 @@ window.CinemaAPI = (function () {
       request('syncProgress', progressPayload, { keepalive }),
     addBookmark: (bmPayload) => request('addBookmark', bmPayload),
     deleteBookmark: (bookmarkId) => request('deleteBookmark', { bookmark_id: bookmarkId }),
-    importBatch: (batchPayload) => request('importBatch', batchPayload)
+    importBatch: (batchPayload) => request('importBatch', batchPayload),
+    getDirectStream: (url) => request('getDirectStream', { url })
   };
 })();

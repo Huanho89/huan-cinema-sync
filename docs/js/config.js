@@ -11,7 +11,8 @@ window.CinemaConfig = (function () {
     DEVICE_ID: 'hcs_device_id',
     DEVICE_NAME: 'hcs_device_name',
     SMART_REWIND: 'hcs_smart_rewind',
-    OFFLINE_QUEUE: 'hcs_offline_sync_queue_v1'
+    OFFLINE_QUEUE: 'hcs_offline_sync_queue_v1',
+    PLAYBACK_RATE: 'hcs_playback_rate'
   };
 
   const DEFAULTS = {
@@ -86,6 +87,17 @@ window.CinemaConfig = (function () {
 
   function setSmartRewind(enabled) {
     localStorage.setItem(KEYS.SMART_REWIND, enabled ? '1' : '0');
+  }
+
+  function getPlaybackRate() {
+    const val = Number(localStorage.getItem(KEYS.PLAYBACK_RATE));
+    return !isNaN(val) && val >= 0.5 && val <= 3 ? val : 1;
+  }
+
+  function setPlaybackRate(rate) {
+    const clean = Math.min(3, Math.max(0.5, Number(rate) || 1));
+    localStorage.setItem(KEYS.PLAYBACK_RATE, String(clean));
+    return clean;
   }
 
   function getGasUrl() {
@@ -164,6 +176,8 @@ window.CinemaConfig = (function () {
     setDeviceName,
     getSmartRewind,
     setSmartRewind,
+    getPlaybackRate,
+    setPlaybackRate,
     getGasUrl,
     setGasUrl,
     getFbAppId,

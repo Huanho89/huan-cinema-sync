@@ -667,12 +667,20 @@ button, input, select, textarea {
 
 .fb-player-host .fb-video,
 .fb-player-host .fb-video > span,
-.fb-player-host iframe {
+.fb-player-host iframe,
+.fb-player-host .native-video-player {
   display: block !important;
   width: 100% !important;
   height: 100% !important;
   min-height: 220px;
   border: none !important;
+  background: #000;
+}
+
+.btn-speed.speed-boosted {
+  background: var(--accent-amber-soft);
+  border-color: var(--accent-amber);
+  color: var(--accent-amber);
 }
 
 .player-stage:fullscreen,

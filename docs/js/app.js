@@ -10,6 +10,8 @@
     setDeviceName,
     getSmartRewind,
     setSmartRewind,
+    getPlaybackRate,
+    setPlaybackRate,
     getGasUrl,
     setGasUrl,
     getFbAppId,
@@ -796,6 +798,29 @@
   function closeAllDropdowns() {
     $('menuSleepTimer').classList.add('hidden');
     $('menuMoreActions').classList.add('hidden');
+    $('menuSpeed').classList.add('hidden');
+  }
+
+  function updateSpeedButtonUI(rate) {
+    const btn = $('btnSpeedMenu');
+    if (!btn) return;
+    const clean = Number(rate) || 1;
+    btn.textContent = `⚡ ${clean}x`;
+    btn.classList.toggle('speed-boosted', clean !== 1);
+  }
+
+  function applyPlaybackSpeed(rate) {
+    const clean = setPlaybackRate(rate);
+    updateSpeedButtonUI(clean);
+    if (!player) return;
+    const res = player.setPlaybackRate(clean);
+    if (res.appliedToVideo) {
+      showToast(`⚡ Tốc độ phát: ${clean}x (HTML5 Native)`);
+    } else if (res.mode === 'timer') {
+      showToast(`⚡ Smart Timer đặt ${clean}x (video FB đang ở chế độ Iframe)`, 3000);
+    } else {
+      showToast(`Đã lưu mức ${clean}x — Link này FB chặn luồng gốc nên chạy qua FB Embed (không chỉnh tốc độ iframe được).`, 3800);
+    }
   }
 
   function closeWatchView() {
@@ -826,20 +851,24 @@
   function initPlayerIfNeeded() {
     if (player) return;
     player = window.HybridPlayer.create({
-      onModeChange: (mode) => {
+      onModeChange: (mode, quality) => {
         const badge = $('syncModeBadge');
         const text = $('syncModeText');
         const timerBtn = $('btnTimerToggle');
-        badge.classList.toggle('sdk-active', mode === 'sdk');
+        badge.classList.toggle('sdk-active', mode === 'native' || mode === 'sdk');
+        updateSpeedButtonUI(getPlaybackRate());
 
-        if (mode === 'sdk') {
+        if (mode === 'native') {
+          text.textContent = `⚡ HTML5 Native${quality ? ' (' + quality + ')' : ''} • Hỗ trợ x2`;
+          timerBtn.classList.add('hidden');
+        } else if (mode === 'sdk') {
           text.textContent = 'FB SDK Auto-Sync (Tự chốt khi Pause)';
           timerBtn.classList.add('hidden');
         } else if (mode === 'timer') {
           text.textContent = 'Smart Timer (FB Mobile chặn đọc giây)';
           timerBtn.classList.remove('hidden');
         } else {
-          text.textContent = 'Đang kết nối SDK...';
+          text.textContent = 'Đang tìm luồng phát tối ưu...';
           timerBtn.classList.remove('hidden');
         }
       },
@@ -1829,6 +1858,21 @@
       }
     });
 
+    // Speed Selector dropdown [v2.1]
+    $('btnSpeedMenu').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasHidden = $('menuSpeed').classList.contains('hidden');
+      closeAllDropdowns();
+      if (wasHidden) $('menuSpeed').classList.remove('hidden');
+    });
+
+    $('menuSpeed').addEventListener('click', (e) => {
+      const item = e.target.closest('[data-speed]');
+      if (!item) return;
+      closeAllDropdowns();
+      applyPlaybackSpeed(Number(item.dataset.speed));
+    });
+
     // Sleep Timer & More Actions dropdowns
     $('btnSleepTimer').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2218,6 +2262,18 @@
       } else if (e.key === 'd' || e.key === 'D') {
         e.preventDefault();
         setLightsOff(!state.lightsOff);
+      } else if (e.key === '[') {
+        e.preventDefault();
+        const steps = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5];
+        const idx = steps.indexOf(getPlaybackRate());
+        const next = steps[Math.max(0, (idx === -1 ? 1 : idx) - 1)];
+        applyPlaybackSpeed(next);
+      } else if (e.key === ']') {
+        e.preventDefault();
+        const steps = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5];
+        const idx = steps.indexOf(getPlaybackRate());
+        const next = steps[Math.min(steps.length - 1, (idx === -1 ? 1 : idx) + 1)];
+        applyPlaybackSpeed(next);
       } else if (e.key === 'b' || e.key === 'B') {
         e.preventDefault();
         $('btnAddBookmark').click();

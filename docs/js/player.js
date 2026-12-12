@@ -1,12 +1,18 @@
 /**
- * Huan Cinema Sync - Hybrid Facebook Video Player (v1.3)
- * - Continuous FB JS SDK polling (resilient to transient error events)
- * - Auto-save immediately on Pause (both FB 'paused' event + smart stall-pause detector)
- * - Robust auto-seek on resume (with buffer retry so cross-device handoff lands on exact second)
- * - Protects saved timestamp from accidental 00:00 overwrites
+ * Huan Cinema Sync - Hybrid Video Player (v2.1)
+ * Tier 1: Native HTML5 <video> via GAS Direct Stream Extractor (full x0.75-x2.5 speed, exact mobile sync & fullscreen)
+ * Tier 2: Facebook JS SDK (auto getCurrentPosition + auto seek + auto-save on Pause)
+ * Tier 3: Raw Iframe + Smart Watch Timer fallback (auto-starts on tap)
  */
 window.HybridPlayer = (function () {
-  const { getFbAppId, getDeviceId, getDeviceName, DEFAULTS } = window.CinemaConfig;
+  const {
+    getFbAppId,
+    getDeviceId,
+    getDeviceName,
+    getPlaybackRate,
+    setPlaybackRate: savePlaybackRate,
+    DEFAULTS
+  } = window.CinemaConfig;
 
   let sdkLoaded = false;
   let sdkLoadPromise = null;
@@ -19,16 +25,21 @@ window.HybridPlayer = (function () {
       this.loadingEl = document.getElementById('playerLoading');
 
       this.episode = null;
-      this.mode = 'connecting'; // 'sdk' | 'timer' | 'connecting'
+      this.mode = 'connecting'; // 'native' | 'sdk' | 'timer' | 'connecting'
+      this.streamQuality = '';
+      this.nativeVideo = null;
       this.fbVideo = null;
+      this.loadToken = 0;
+
       this.currentSec = 0;
       this.savedStartSec = 0;
       this.durationSec = 0;
       this.lastSyncedSec = 0;
+      this.playbackRate = getPlaybackRate();
       this.hasInitialSeeked = false;
       this.hasPlayedOnce = false;
 
-      // Smart pause detection when FB SDK doesn't emit 'paused' reliably
+      // Smart pause detection for FB SDK
       this.lastPolledPos = -1;
       this.wasAdvancing = false;
       this.stallTicks = 0;
@@ -77,7 +88,7 @@ window.HybridPlayer = (function () {
             });
 
             window.FB.Event.subscribe('xfbml.ready', function (msg) {
-              if (msg && msg.type === 'video' && activeInstance) {
+              if (msg && msg.type === 'video' && activeInstance && activeInstance.mode !== 'native') {
                 activeInstance.attachSdkVideo(msg.instance);
               }
             });
@@ -102,10 +113,35 @@ window.HybridPlayer = (function () {
       return sdkLoadPromise;
     }
 
+    async fetchDirectStreamWithTimeout(videoUrl, timeoutMs = 4500) {
+      if (!window.CinemaAPI || !window.CinemaConfig.getGasUrl()) {
+        // Direct .mp4 link works even without GAS
+        if (/\.mp4(\?|$)|\.webm(\?|$)/i.test(videoUrl)) {
+          return { found: true, hdUrl: videoUrl, sdUrl: videoUrl, quality: 'Direct' };
+        }
+        return { found: false };
+      }
+      try {
+        const timeoutPromise = new Promise((resolve) =>
+          setTimeout(() => resolve({ found: false, timedOut: true }), timeoutMs)
+        );
+        const apiPromise = window.CinemaAPI.getDirectStream(videoUrl)
+          .then((res) => (res && res.data ? res.data : { found: false }))
+          .catch(() => ({ found: false }));
+        return await Promise.race([apiPromise, timeoutPromise]);
+      } catch (e) {
+        return { found: false };
+      }
+    }
+
     async loadEpisode(episode, startOverrideSec = null) {
       this.stopAllIntervals();
+      this.cleanupNativeVideo();
       this.fbVideo = null;
       this.episode = episode;
+      this.loadToken += 1;
+      const myToken = this.loadToken;
+
       const initialSec =
         startOverrideSec !== null && startOverrideSec !== undefined
           ? Math.max(0, Math.floor(Number(startOverrideSec) || 0))
@@ -113,7 +149,8 @@ window.HybridPlayer = (function () {
       this.currentSec = initialSec;
       this.savedStartSec = initialSec;
       this.durationSec = Math.max(0, Math.floor(Number(episode.duration_sec) || 0));
-      this.lastSyncedSec = this.currentSec;
+      this.lastSyncedSec = initialSec;
+      this.streamQuality = '';
       this.hasInitialSeeked = false;
       this.hasPlayedOnce = false;
       this.lastPolledPos = -1;
@@ -127,12 +164,34 @@ window.HybridPlayer = (function () {
       this.showLoading(true);
 
       const videoUrl = episode.canonical_url || episode.raw_url;
+
+      // Tier 1: Try extracting direct MP4 stream for Native HTML5 <video> (true x1.5/x2 speed!)
+      const stream = await this.fetchDirectStreamWithTimeout(videoUrl, 4500);
+      if (myToken !== this.loadToken) return;
+
+      if (stream && stream.found && (stream.hdUrl || stream.sdUrl)) {
+        this.renderNativeHtml5(stream, videoUrl, myToken);
+        return;
+      }
+
+      // Tier 2: Fallback to Facebook Embedded Player (SDK + Smart Timer)
+      await this.loadFacebookEmbed(videoUrl, myToken);
+    }
+
+    async loadFacebookEmbed(videoUrl, myToken) {
+      if (myToken !== this.loadToken) return;
+      this.cleanupNativeVideo();
+      this.fbVideo = null;
+      this.streamQuality = '';
+      this.setMode('connecting');
+
       const ok = await this.ensureFbSdk();
+      if (myToken !== this.loadToken) return;
 
       if (ok && window.FB) {
         this.renderFbXfbml(videoUrl);
         this.sdkTimeout = setTimeout(() => {
-          if (this.mode === 'connecting') {
+          if (myToken === this.loadToken && this.mode === 'connecting') {
             this.showLoading(false);
             this.setMode('timer');
           }
@@ -141,6 +200,130 @@ window.HybridPlayer = (function () {
         this.renderIframeFallback(videoUrl);
         this.showLoading(false);
         this.setMode('timer');
+      }
+    }
+
+    renderNativeHtml5(stream, originalFbUrl, myToken) {
+      this.hostEl.innerHTML = '';
+      const sources = [];
+      if (stream.hdUrl) sources.push({ url: stream.hdUrl, quality: stream.quality || 'HD' });
+      if (stream.sdUrl && stream.sdUrl !== stream.hdUrl) {
+        sources.push({ url: stream.sdUrl, quality: 'SD' });
+      }
+      let sourceIdx = 0;
+
+      const video = document.createElement('video');
+      video.className = 'native-video-player';
+      video.controls = true;
+      video.playsInline = true;
+      video.setAttribute('playsinline', 'true');
+      video.setAttribute('webkit-playsinline', 'true');
+      video.setAttribute('referrerpolicy', 'no-referrer');
+      video.preload = 'metadata';
+
+      this.nativeVideo = video;
+      this.hostEl.appendChild(video);
+
+      const loadSource = (idx) => {
+        if (myToken !== this.loadToken) return;
+        const srcObj = sources[idx];
+        this.streamQuality = srcObj.quality;
+        video.src = srcObj.url;
+        video.load();
+      };
+
+      video.addEventListener('loadedmetadata', () => {
+        if (myToken !== this.loadToken) return;
+        this.showLoading(false);
+        if (video.duration && !isNaN(video.duration) && isFinite(video.duration)) {
+          this.durationSec = Math.floor(video.duration);
+        }
+        video.playbackRate = this.playbackRate;
+        this.setMode('native');
+
+        if (!this.hasInitialSeeked && this.savedStartSec > 2) {
+          this.hasInitialSeeked = true;
+          try {
+            video.currentTime = Math.min(this.savedStartSec, Math.max(0, (video.duration || this.savedStartSec) - 2));
+            if (this.cb.onAutoSeeked) this.cb.onAutoSeeked(Math.floor(video.currentTime));
+          } catch (e) {
+            // Ignore seek errors
+          }
+        }
+        this.emitTimeUpdate();
+      });
+
+      video.addEventListener('play', () => {
+        if (myToken !== this.loadToken) return;
+        this.hasPlayedOnce = true;
+        video.playbackRate = this.playbackRate;
+        if (this.cb.onPlayStateChange) this.cb.onPlayStateChange(true);
+      });
+
+      video.addEventListener('timeupdate', () => {
+        if (myToken !== this.loadToken) return;
+        if (Date.now() < this.seekLockUntil) return;
+        const pos = Math.floor(video.currentTime || 0);
+        if (pos > 0 || this.hasPlayedOnce) {
+          this.currentSec = pos;
+          this.emitTimeUpdate();
+          this.maybeAutoSync();
+        }
+      });
+
+      video.addEventListener('pause', () => {
+        if (myToken !== this.loadToken) return;
+        const pos = Math.floor(video.currentTime || 0);
+        if (pos > 0) {
+          this.currentSec = pos;
+          this.emitTimeUpdate();
+          this.triggerSync(true, { reason: 'pause' });
+        }
+        if (this.cb.onPlayStateChange) this.cb.onPlayStateChange(false);
+      });
+
+      video.addEventListener('seeked', () => {
+        if (myToken !== this.loadToken) return;
+        const pos = Math.floor(video.currentTime || 0);
+        this.currentSec = pos;
+        this.emitTimeUpdate();
+        if (pos > 0) {
+          this.triggerSync(true, { reason: 'scrub' });
+        }
+      });
+
+      video.addEventListener('ended', () => {
+        if (myToken !== this.loadToken) return;
+        this.currentSec = Math.floor(video.duration || this.currentSec);
+        this.emitTimeUpdate();
+        this.triggerSync(true, { isCompleted: true, reason: 'finished' });
+        if (this.cb.onFinished) this.cb.onFinished();
+      });
+
+      video.addEventListener('error', () => {
+        if (myToken !== this.loadToken) return;
+        sourceIdx += 1;
+        if (sourceIdx < sources.length) {
+          loadSource(sourceIdx);
+        } else {
+          // Direct CDN URL rejected or expired -> seamlessly fallback to Facebook Embed!
+          this.loadFacebookEmbed(originalFbUrl, myToken);
+        }
+      });
+
+      loadSource(0);
+    }
+
+    cleanupNativeVideo() {
+      if (this.nativeVideo) {
+        try {
+          this.nativeVideo.pause();
+          this.nativeVideo.removeAttribute('src');
+          this.nativeVideo.load();
+        } catch (e) {
+          // Ignore cleanup errors
+        }
+        this.nativeVideo = null;
       }
     }
 
@@ -189,8 +372,11 @@ window.HybridPlayer = (function () {
 
     switchToIframeFallback() {
       if (!this.episode) return;
+      this.loadToken += 1;
       this.stopAllIntervals();
+      this.cleanupNativeVideo();
       this.fbVideo = null;
+      this.streamQuality = '';
       const videoUrl = this.episode.canonical_url || this.episode.raw_url;
       this.renderIframeFallback(videoUrl);
       this.showLoading(false);
@@ -213,7 +399,6 @@ window.HybridPlayer = (function () {
         const target = this.savedStartSec;
         try {
           this.fbVideo.seek(target);
-          // Retry once after 700ms in case FB HLS player resets to 0 while buffering first chunk
           setTimeout(() => {
             if (!this.fbVideo) return;
             try {
@@ -227,11 +412,10 @@ window.HybridPlayer = (function () {
           }, 700);
           if (this.cb.onAutoSeeked) this.cb.onAutoSeeked(target);
         } catch (e) {
-          // Some videos disallow seek before metadata loads
+          // Ignore seek errors
         }
       };
 
-      // Always start continuous SDK polling so scrubbing & playback are always tracked
       this.startSdkPolling();
 
       this.fbVideo.subscribe('startedPlaying', () => {
@@ -256,13 +440,17 @@ window.HybridPlayer = (function () {
         if (this.cb.onFinished) this.cb.onFinished();
       });
 
-      // Do NOT kill SDK mode permanently on transient buffering errors
       this.fbVideo.subscribe('error', () => {
-        // Keep polling alive; only switch to timer if SDK never reports a valid position
+        // Keep polling alive
       });
     }
 
     readSdkPosition(isPauseEvent = false) {
+      if (this.mode === 'native' && this.nativeVideo) {
+        const pos = Math.floor(this.nativeVideo.currentTime || 0);
+        if (pos > 0) this.currentSec = pos;
+        return this.currentSec;
+      }
       if (!this.fbVideo) return null;
       try {
         const dur = this.fbVideo.getDuration();
@@ -273,13 +461,10 @@ window.HybridPlayer = (function () {
         const pos = this.fbVideo.getCurrentPosition();
         if (typeof pos === 'number' && !isNaN(pos) && pos >= 0) {
           const floorPos = Math.floor(pos);
-
-          // Ignore stale pre-seek positions while FB player is finishing a seek()
           if (Date.now() < this.seekLockUntil) {
             return this.currentSec;
           }
 
-          // Never overwrite a saved progress (> 0) with 0 before user actually plays or seeks
           if (floorPos > 0) {
             this.hasPlayedOnce = true;
             if (this.mode !== 'sdk') {
@@ -287,11 +472,9 @@ window.HybridPlayer = (function () {
             }
             this.currentSec = floorPos;
 
-            // Detect user scrubbing forward/backward or pausing even if FB doesn't fire 'paused'
             if (this.lastPolledPos >= 0) {
               const jump = Math.abs(floorPos - this.lastPolledPos);
               if (jump >= 5) {
-                // User scrubbed timeline! Save immediately
                 this.wasAdvancing = true;
                 this.stallTicks = 0;
                 this.triggerSync(true, { reason: 'scrub' });
@@ -301,7 +484,6 @@ window.HybridPlayer = (function () {
               } else if (floorPos === this.lastPolledPos && this.wasAdvancing && !isPauseEvent) {
                 this.stallTicks += 1;
                 if (this.stallTicks === 2) {
-                  // Video stopped advancing for 2s -> treat as paused and auto-save!
                   this.wasAdvancing = false;
                   this.triggerSync(true, { reason: 'pause' });
                 }
@@ -331,6 +513,9 @@ window.HybridPlayer = (function () {
     }
 
     captureLivePosition() {
+      if (this.mode === 'native' && this.nativeVideo) {
+        return Math.floor(this.nativeVideo.currentTime || this.currentSec);
+      }
       const live = this.readSdkPosition(false);
       if (typeof live === 'number' && live > 0) {
         return live;
@@ -338,7 +523,26 @@ window.HybridPlayer = (function () {
       return this.currentSec;
     }
 
+    setPlaybackRate(rate) {
+      const clean = savePlaybackRate(rate);
+      this.playbackRate = clean;
+      if (this.mode === 'native' && this.nativeVideo) {
+        this.nativeVideo.playbackRate = clean;
+        return { appliedToVideo: true, rate: clean, mode: 'native' };
+      }
+      return { appliedToVideo: false, rate: clean, mode: this.mode };
+    }
+
     toggleSmartTimer() {
+      if (this.mode === 'native' && this.nativeVideo) {
+        if (this.nativeVideo.paused) {
+          this.nativeVideo.play().catch(() => {});
+        } else {
+          this.nativeVideo.pause();
+        }
+        return;
+      }
+
       if (this.mode === 'sdk' && this.fbVideo) {
         try {
           this.fbVideo.play();
@@ -355,7 +559,7 @@ window.HybridPlayer = (function () {
         this.timerRunning = true;
         if (this.cb.onTimerStateChange) this.cb.onTimerStateChange(true);
         this.tickInterval = setInterval(() => {
-          this.currentSec += 1;
+          this.currentSec += this.playbackRate;
           this.emitTimeUpdate();
           this.maybeAutoSync();
         }, 1000);
@@ -384,7 +588,7 @@ window.HybridPlayer = (function () {
     }
 
     adjustTime(deltaSec) {
-      const liveBase = this.fbVideo ? this.captureLivePosition() : this.currentSec;
+      const liveBase = this.captureLivePosition();
       let target = Math.max(0, liveBase + deltaSec);
       if (this.durationSec > 0) {
         target = Math.min(this.durationSec, target);
@@ -403,7 +607,13 @@ window.HybridPlayer = (function () {
       this.lastPolledPos = cleanSec;
       this.seekLockUntil = Date.now() + 1800;
 
-      if (this.fbVideo) {
+      if (this.mode === 'native' && this.nativeVideo) {
+        try {
+          this.nativeVideo.currentTime = cleanSec;
+        } catch (e) {
+          // Ignore seek errors
+        }
+      } else if (this.fbVideo) {
         try {
           this.fbVideo.seek(cleanSec);
         } catch (e) {
@@ -418,7 +628,7 @@ window.HybridPlayer = (function () {
 
     maybeAutoSync() {
       const now = Date.now();
-      const delta = Math.abs(this.currentSec - this.lastSyncedSec);
+      const delta = Math.abs(Math.floor(this.currentSec) - this.lastSyncedSec);
       if (
         now - this.lastSyncAt >= DEFAULTS.SYNC_INTERVAL_MS &&
         delta >= DEFAULTS.MIN_SYNC_DELTA_SEC
@@ -428,12 +638,19 @@ window.HybridPlayer = (function () {
     }
 
     pauseAndPush() {
-      if (this.fbVideo) {
+      if (this.mode === 'native' && this.nativeVideo) {
+        this.currentSec = Math.floor(this.nativeVideo.currentTime || this.currentSec);
+        try {
+          this.nativeVideo.pause();
+        } catch (e) {
+          // Ignore
+        }
+      } else if (this.fbVideo) {
         this.readSdkPosition(true);
         try {
           this.fbVideo.pause();
         } catch (e) {
-          // Ignore pause errors
+          // Ignore
         }
       }
       this.stopManualTimer();
@@ -444,19 +661,19 @@ window.HybridPlayer = (function () {
 
     triggerSync(force = false, extra = {}) {
       if (!this.episode || !this.cb.onSync) return;
-      // Guard: never accidentally overwrite saved progress with 00:00 unless explicitly allowed
-      if (this.currentSec === 0 && !extra.allowZero) return;
+      const secInt = Math.floor(this.currentSec);
+      if (secInt === 0 && !extra.allowZero) return;
 
-      const delta = Math.abs(this.currentSec - this.lastSyncedSec);
+      const delta = Math.abs(secInt - this.lastSyncedSec);
       const minDelta = extra.minDelta !== undefined ? extra.minDelta : DEFAULTS.MIN_SYNC_DELTA_SEC;
       if (!force && delta < minDelta) return;
 
-      this.lastSyncedSec = this.currentSec;
+      this.lastSyncedSec = secInt;
       this.lastSyncAt = Date.now();
 
       this.cb.onSync({
         episode_id: this.episode.episode_id,
-        current_time_sec: this.currentSec,
+        current_time_sec: secInt,
         duration_sec: this.durationSec,
         is_completed: extra.isCompleted,
         allow_zero: Boolean(extra.allowZero),
@@ -470,7 +687,6 @@ window.HybridPlayer = (function () {
     }
 
     handleWindowBlur() {
-      // On Mobile/Tablet in Smart Timer mode, tapping Play inside FB iframe blurs parent window
       if (!this.episode || this.mode !== 'timer' || this.timerRunning) return;
       setTimeout(() => {
         const active = document.activeElement;
@@ -497,7 +713,7 @@ window.HybridPlayer = (function () {
 
     setMode(mode) {
       this.mode = mode;
-      if (this.cb.onModeChange) this.cb.onModeChange(mode);
+      if (this.cb.onModeChange) this.cb.onModeChange(mode, this.streamQuality);
     }
 
     showLoading(show) {
@@ -507,14 +723,16 @@ window.HybridPlayer = (function () {
 
     emitTimeUpdate() {
       if (this.cb.onTimeUpdate) {
-        this.cb.onTimeUpdate(this.currentSec, this.durationSec);
+        this.cb.onTimeUpdate(Math.floor(this.currentSec), this.durationSec);
       }
     }
 
     destroy() {
+      this.loadToken += 1;
       this.readSdkPosition(true);
       this.triggerSync(false, { keepalive: true, minDelta: 2, reason: 'destroy' });
       this.stopAllIntervals();
+      this.cleanupNativeVideo();
       this.hostEl.innerHTML = '';
       this.episode = null;
       this.fbVideo = null;
