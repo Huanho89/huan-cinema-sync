@@ -1,4 +1,4 @@
-const CACHE_NAME = 'huan-cinema-sync-v2.5.5';
+const CACHE_NAME = 'huan-cinema-sync-v2.6';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './css/styles.css',
   './js/config.js',
   './js/api.js',
+  './js/boss-disguise.js',
   './js/player.js',
   './js/app.js',
   './manifest.json',

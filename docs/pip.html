@@ -61,13 +61,10 @@
       position: absolute;
       inset: 0;
       z-index: 40;
-      background: #f8fafc;
-      color: #1e293b;
-      padding: 10px 12px;
+      background: #ffffff;
+      color: #111827;
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      font-size: 11px;
       overflow: hidden;
       cursor: pointer;
     }
@@ -149,19 +146,7 @@
     <div id="mediaHost" class="media-host"></div>
     <div id="loadingTip" class="loading-tip">Đang tải video Facebook...</div>
 
-    <div id="bossMask" class="pip-boss-mask hidden">
-      <div class="pip-boss-title"><span>📊 Q4_KPI_Monitor.xlsx</span><span>Sync OK</span></div>
-      <table class="pip-boss-tbl">
-        <thead><tr><th>Task</th><th>Status</th><th>KPI</th></tr></thead>
-        <tbody>
-          <tr><td>Weekly Ops Sync</td><td>Active</td><td>94.2%</td></tr>
-          <tr><td>Channel Audit</td><td>Review</td><td>87.5%</td></tr>
-          <tr><td>Q4 Allocation</td><td>On Track</td><td>91.0%</td></tr>
-          <tr><td>Data Pipeline</td><td>Verified</td><td>99.1%</td></tr>
-        </tbody>
-      </table>
-      <div class="pip-boss-hint">Esc / click để quay lại</div>
-    </div>
+    <div id="bossMask" class="pip-boss-mask hidden"></div>
   </div>
 
   <div class="pip-bar">
@@ -175,6 +160,7 @@
     <button type="button" class="pip-btn" id="btnReturn" title="Đóng và quay về tab chính">↩</button>
   </div>
 
+  <script src="./js/boss-disguise.js"></script>
   <script>
     (function () {
       const qp = new URLSearchParams(window.location.search);
@@ -356,11 +342,22 @@
         btnBoss.classList.toggle('active', stealth.bossActive);
       }
 
+      if (window.BossDisguise) {
+        const bdStyle = document.createElement('style');
+        bdStyle.textContent = window.BossDisguise.STYLE_CSS;
+        document.head.appendChild(bdStyle);
+      }
+
       function toggleBoss() {
         stealth.bossActive = !stealth.bossActive;
-        bossMask.classList.toggle('hidden', !stealth.bossActive);
         if (stealth.bossActive) {
-          document.title = 'Q4_KPI_Monitor.xlsx';
+          if (window.BossDisguise) {
+            const sheet = window.BossDisguise.generateRandom({ compact: true });
+            bossMask.innerHTML = sheet.html;
+            document.title = sheet.title;
+          } else {
+            document.title = 'Q4_KPI_Monitor.xlsx';
+          }
           if (fbVideo) {
             try {
               const p = Math.floor(fbVideo.getCurrentPosition() || 0);
@@ -378,6 +375,7 @@
             fallbackIframe.src = fallbackIframe.dataset.savedSrc;
           }
         }
+        bossMask.classList.toggle('hidden', !stealth.bossActive);
         applyVisuals();
       }
 

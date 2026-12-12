@@ -4,6 +4,20 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.6.0] - 2026-12-12
+
+### Added
+- Nâng cấp **Boss Key ngụy trang bảng tính Excel ngẫu nhiên 4 phong cách (v2.6)**:
+  - Tạo module [boss-disguise.js](file:///d:/xem phim link FB/docs/js/boss-disguise.js) sinh ngẫu nhiên 4 mẫu bảng tính Excel thực tế (không lặp 2 lần liên tiếp, dữ liệu mô phỏng an toàn không chứa email/dữ liệu nội bộ thật lên repo public):
+    1. **Bảng theo dõi Lịch & Sự kiện** (EventID, Unit, Title, StartTime, Status).
+    2. **Bảng theo dõi ĐVKD có mũi tên Filter Excel (`▼`)**, dòng cảnh báo chữ đỏ & dòng highlight vàng ngẫu nhiên.
+    3. **Bảng tổng hợp Lũy kế & Liên kết Bank theo ngày** (header cam kem, cột lũy kế xanh lá nhạt, số liệu cộng dồn tự sinh ngẫu nhiên mỗi lần bấm + dòng highlight vàng).
+    4. **Ma trận so sánh Chính sách Ngân hàng** (header đỏ thẫm, phân nhóm Big4/TMCP, thứ tự trộn ngẫu nhiên mỗi lần bấm).
+  - Tích hợp đồng nhất vào cả **Document PiP (`Esc` / `📊 Ẩn`)** ([player.js](file:///d:/xem phim link FB/docs/js/player.js), [pip.html](file:///d:/xem phim link FB/docs/pip.html)) lẫn **Tab chính (`X`)** ([index.html](file:///d:/xem phim link FB/docs/index.html), [app.js](file:///d:/xem phim link FB/docs/js/app.js)); nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.6`.
+  - **Developer**: Sinh giao diện bảng tính động hoàn toàn bằng JS/CSS cục bộ không tải ảnh nặng, đổi tiêu đề cửa sổ theo từng loại bảng tính.
+  - **PM**: Đáp ứng yêu cầu ngụy trang đa dạng, chân thực và không lặp lại mỗi lần kích hoạt Boss Key.
+  - **Người dùng cuối**: Mỗi lần bấm `Esc` (trong PiP) hoặc `X` (trên tab chính) sẽ hiện ra 1 bảng tính Excel hoàn toàn mới với số liệu, ngày tháng và dòng tô màu ngẫu nhiên.
+
 ## [2.5.5] - 2026-12-12
 
 ### Fixed

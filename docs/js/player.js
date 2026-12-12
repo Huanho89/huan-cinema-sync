@@ -785,15 +785,10 @@ window.HybridPlayer = (function () {
             .hidden { display: none !important; }
             .pip-boss-mask {
               position: absolute; inset: 0; z-index: 40;
-              background: #f8fafc; color: #1e293b;
-              padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
-              font-size: 11px; overflow: hidden; cursor: pointer;
+              background: #ffffff; color: #111827;
+              display: flex; flex-direction: column; overflow: hidden; cursor: pointer;
             }
-            .pip-boss-title { font-weight: 700; font-size: 12px; color: #0f172a; border-bottom: 1px solid #cbd5e1; padding-bottom: 5px; display: flex; justify-content: space-between; }
-            .pip-boss-tbl { width: 100%; border-collapse: collapse; font-size: 10.5px; }
-            .pip-boss-tbl th, .pip-boss-tbl td { border: 1px solid #e2e8f0; padding: 4px 6px; text-align: left; }
-            .pip-boss-tbl th { background: #f1f5f9; color: #334155; }
-            .pip-boss-hint { margin-top: auto; font-size: 10px; color: #94a3b8; text-align: right; }
+            ${window.BossDisguise ? window.BossDisguise.STYLE_CSS : ''}
             .pip-bar {
               height: 30px; padding: 0 6px; background: #14161a; border-top: 1px solid rgba(255,255,255,0.08);
               display: flex; align-items: center; justify-content: space-between; gap: 4px;
@@ -818,19 +813,6 @@ window.HybridPlayer = (function () {
 
           const bossMask = pipWin.document.createElement('div');
           bossMask.className = 'pip-boss-mask hidden';
-          bossMask.innerHTML = `
-            <div class="pip-boss-title"><span>📊 Q4_KPI_Monitor.xlsx</span><span>Sync OK</span></div>
-            <table class="pip-boss-tbl">
-              <thead><tr><th>Task</th><th>Status</th><th>KPI</th></tr></thead>
-              <tbody>
-                <tr><td>Weekly Ops Sync</td><td>Active</td><td>94.2%</td></tr>
-                <tr><td>Channel Audit</td><td>Review</td><td>87.5%</td></tr>
-                <tr><td>Q4 Allocation</td><td>On Track</td><td>91.0%</td></tr>
-                <tr><td>Data Pipeline</td><td>Verified</td><td>99.1%</td></tr>
-              </tbody>
-            </table>
-            <div class="pip-boss-hint">Esc / click để quay lại</div>
-          `;
           wrap.appendChild(bossMask);
           pipWin.document.body.appendChild(wrap);
 
@@ -880,13 +862,19 @@ window.HybridPlayer = (function () {
 
           const togglePipBossMode = () => {
             stealthState.bossActive = !stealthState.bossActive;
-            bossMask.classList.toggle('hidden', !stealthState.bossActive);
             if (stealthState.bossActive) {
-              pipWin.document.title = 'Q4_KPI_Monitor.xlsx';
+              if (window.BossDisguise) {
+                const sheet = window.BossDisguise.generateRandom({ compact: true });
+                bossMask.innerHTML = sheet.html;
+                pipWin.document.title = sheet.title;
+              } else {
+                pipWin.document.title = 'Q4_KPI_Monitor.xlsx';
+              }
               this.pauseAndPush();
             } else {
               pipWin.document.title = titleText;
             }
+            bossMask.classList.toggle('hidden', !stealthState.bossActive);
             applyStealthVisuals();
           };
 

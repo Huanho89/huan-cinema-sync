@@ -2003,13 +2003,21 @@
     const toggleMainBossKey = () => {
       const overlay = $('bossOverlay');
       const willShow = overlay.classList.contains('hidden');
-      overlay.classList.toggle('hidden', !willShow);
-      if (willShow) {
-        document.title = 'Q4_Operation_Checklist_2026.xlsx';
+      if (willShow && window.BossDisguise) {
+        if (!document.getElementById('bossDisguiseStyle')) {
+          const st = document.createElement('style');
+          st.id = 'bossDisguiseStyle';
+          st.textContent = window.BossDisguise.STYLE_CSS;
+          document.head.appendChild(st);
+        }
+        const sheet = window.BossDisguise.generateRandom({ compact: false });
+        $('bossDynamicMount').innerHTML = sheet.html;
+        document.title = sheet.title;
         if (player) player.pauseAndPush();
       } else {
         document.title = 'Huan Cinema Sync';
       }
+      overlay.classList.toggle('hidden', !willShow);
     };
 
     $('btnPiP').addEventListener('click', () => triggerPiP(false));
