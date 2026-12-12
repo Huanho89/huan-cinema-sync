@@ -49,7 +49,9 @@
     brightnessPct: 100,
     volumePct: 100,
     foldZoomLevel: 0, // 0: Fit, 1: Soft Zoom, 2: Fill
-    touchLocked: false
+    touchLocked: false,
+    audioBoost: 1.0,
+    fsAutoHideTimer: null
   };
 
   // Warm, zero-purple cinematic poster palettes
@@ -672,8 +674,11 @@
     $('viewLibrary').classList.add('hidden');
     $('viewWatch').classList.remove('hidden');
     $('searchWrap').classList.add('hidden');
+    document.body.classList.add('in-watch-view');
     $('watchLayout').classList.toggle('cinema-expanded', state.cinemaMode);
     setLightsOff(false);
+    state.audioBoost = 1.0;
+    if ($('boostValLabel')) $('boostValLabel').textContent = '100%';
 
     $('watchMovieTitle').textContent = movie.title;
     if (movie.notes) {
@@ -803,6 +808,20 @@
     $('menuSleepTimer').classList.add('hidden');
     $('menuMoreActions').classList.add('hidden');
     $('menuSpeed').classList.add('hidden');
+    if ($('sheetBackdrop')) $('sheetBackdrop').classList.add('hidden');
+  }
+
+  function openDropdownMenu(menuId) {
+    const el = $(menuId);
+    if (!el) return;
+    const wasHidden = el.classList.contains('hidden');
+    closeAllDropdowns();
+    if (wasHidden) {
+      el.classList.remove('hidden');
+      if (window.innerWidth <= 768 && $('sheetBackdrop')) {
+        $('sheetBackdrop').classList.remove('hidden');
+      }
+    }
   }
 
   function updateSpeedButtonUI(rate) {
@@ -849,6 +868,7 @@
     $('viewWatch').classList.add('hidden');
     $('viewLibrary').classList.remove('hidden');
     $('searchWrap').classList.remove('hidden');
+    document.body.classList.remove('in-watch-view');
     renderLibrary();
   }
 
@@ -1866,12 +1886,12 @@
       }
     });
 
-    // Speed Selector dropdown [v2.1]
+    // Speed Selector, Sleep Timer & More Actions (Desktop Dropdown / Mobile Bottom Sheet [v2.3])
+    $('sheetBackdrop').addEventListener('click', closeAllDropdowns);
+
     $('btnSpeedMenu').addEventListener('click', (e) => {
       e.stopPropagation();
-      const wasHidden = $('menuSpeed').classList.contains('hidden');
-      closeAllDropdowns();
-      if (wasHidden) $('menuSpeed').classList.remove('hidden');
+      openDropdownMenu('menuSpeed');
     });
 
     $('menuSpeed').addEventListener('click', (e) => {
@@ -1881,12 +1901,9 @@
       applyPlaybackSpeed(Number(item.dataset.speed));
     });
 
-    // Sleep Timer & More Actions dropdowns
     $('btnSleepTimer').addEventListener('click', (e) => {
       e.stopPropagation();
-      const wasHidden = $('menuSleepTimer').classList.contains('hidden');
-      closeAllDropdowns();
-      if (wasHidden) $('menuSleepTimer').classList.remove('hidden');
+      openDropdownMenu('menuSleepTimer');
     });
 
     $('menuSleepTimer').addEventListener('click', (e) => {
@@ -1903,13 +1920,32 @@
 
     $('btnMoreActions').addEventListener('click', (e) => {
       e.stopPropagation();
-      const wasHidden = $('menuMoreActions').classList.contains('hidden');
-      closeAllDropdowns();
-      if (wasHidden) $('menuMoreActions').classList.remove('hidden');
+      openDropdownMenu('menuMoreActions');
     });
 
-    $('menuMoreActions').addEventListener('click', () => {
-      closeAllDropdowns();
+    $('menuMoreActions').addEventListener('click', (e) => {
+      if (!e.target.closest('#btnCycleBoost')) {
+        closeAllDropdowns();
+      }
+    });
+
+    // [v2.3] Picture-in-Picture & Audio Boost (100% -> 125% -> 150% -> 200%)
+    $('btnPiP').addEventListener('click', async () => {
+      if (!player) return;
+      const res = await player.requestPiP();
+      showToast(res.message, 2800);
+    });
+
+    $('btnCycleBoost').addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!player) return;
+      const levels = [1.0, 1.25, 1.5, 2.0];
+      const nextIdx = (levels.indexOf(state.audioBoost) + 1) % levels.length;
+      const nextLevel = levels[nextIdx];
+      const res = await player.setAudioBoost(nextLevel);
+      state.audioBoost = res.boost;
+      $('boostValLabel').textContent = `${Math.round(res.boost * 100)}%`;
+      showToast(res.message, 2800);
     });
 
     // Watch View Topbar
@@ -2003,11 +2039,26 @@
       }
     };
 
+    // [v2.3] Netflix-style Auto-Hide Fullscreen Toolbar (fades out after 3s idle)
+    const showFsToolbarTemporarily = () => {
+      const stage = $('playerStage');
+      const bar = $('fsToolbar');
+      if (!stage.classList.contains('is-fullscreen') || state.touchLocked) return;
+      bar.classList.remove('fs-hidden');
+      clearTimeout(state.fsAutoHideTimer);
+      state.fsAutoHideTimer = setTimeout(() => {
+        if (stage.classList.contains('is-fullscreen') && !state.touchLocked) {
+          bar.classList.add('fs-hidden');
+        }
+      }, 3000);
+    };
+
     const enterStageFullscreen = async () => {
       const stage = $('playerStage');
       stage.classList.add('is-fullscreen');
-      $('fsToolbar').classList.remove('hidden');
+      $('fsToolbar').classList.remove('hidden', 'fs-hidden');
       document.body.style.overflow = 'hidden';
+      showFsToolbarTemporarily();
 
       const req =
         stage.requestFullscreen ||
@@ -2029,8 +2080,10 @@
 
     const exitStageFullscreen = () => {
       const stage = $('playerStage');
+      clearTimeout(state.fsAutoHideTimer);
       stage.classList.remove('is-fullscreen');
       $('fsToolbar').classList.add('hidden');
+      $('fsToolbar').classList.remove('fs-hidden');
       setTouchLock(false);
       applyFoldZoom(0);
       document.body.style.overflow = '';
@@ -2047,6 +2100,62 @@
         }
       }
     };
+
+    // Reveal auto-hidden fullscreen toolbar on touch/mouse activity
+    $('playerStage').addEventListener('pointerdown', showFsToolbarTemporarily, { passive: true });
+    $('playerStage').addEventListener('mousemove', showFsToolbarTemporarily, { passive: true });
+
+    // [v2.3] Pinch-to-Zoom (2 fingers on Galaxy Fold Fullscreen: pinch out = Fill, pinch in = Fit)
+    let pinchStartDist = 0;
+    let pinchHandled = false;
+    $('playerStage').addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length === 2 && $('playerStage').classList.contains('is-fullscreen') && !state.touchLocked) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          pinchStartDist = Math.hypot(dx, dy);
+          pinchHandled = false;
+        }
+      },
+      { passive: true }
+    );
+    $('playerStage').addEventListener(
+      'touchmove',
+      (e) => {
+        if (
+          e.touches.length === 2 &&
+          pinchStartDist > 20 &&
+          !pinchHandled &&
+          $('playerStage').classList.contains('is-fullscreen') &&
+          !state.touchLocked
+        ) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const ratio = Math.hypot(dx, dy) / pinchStartDist;
+          if (ratio > 1.18 && state.foldZoomLevel !== 2) {
+            pinchHandled = true;
+            applyFoldZoom(2);
+            if (navigator.vibrate) try { navigator.vibrate(16); } catch (err) {}
+            showToast('⤢ Đã phóng lấp đầy màn hình Fold', 1600);
+          } else if (ratio < 0.85 && state.foldZoomLevel !== 0) {
+            pinchHandled = true;
+            applyFoldZoom(0);
+            if (navigator.vibrate) try { navigator.vibrate(16); } catch (err) {}
+            showToast('⤢ Đã thu về Vừa khung gốc', 1600);
+          }
+        }
+      },
+      { passive: true }
+    );
+    $('playerStage').addEventListener(
+      'touchend',
+      () => {
+        pinchStartDist = 0;
+        pinchHandled = false;
+      },
+      { passive: true }
+    );
 
     $('btnMobileFullscreen').addEventListener('click', () => {
       if ($('playerStage').classList.contains('is-fullscreen')) {
@@ -2430,12 +2539,17 @@
       return clamped;
     });
 
-    // Center Zone (HTML5 Native mode): Hold for 2.0x speed, Double-Tap for ±10s, Single-Tap for Play/Pause
+    // Center Zone (HTML5 Native mode): Horizontal Swipe Scrub [v2.3], Hold 2.0x, Double-Tap ±10s, Single-Tap Play/Pause
     const centerEl = $('gestureCenter');
     let holdTimer = null;
     let isHolding2x = false;
     let lastTapAt = 0;
     let singleTapTimer = null;
+    let startX = null;
+    let startY = null;
+    let isScrubbing = false;
+    let scrubBaseSec = 0;
+    let scrubTargetSec = 0;
 
     const releaseHold2x = () => {
       clearTimeout(holdTimer);
@@ -2447,11 +2561,32 @@
       }
     };
 
+    const finishScrub = (commit) => {
+      if (!isScrubbing) return;
+      isScrubbing = false;
+      $('scrubHud').classList.add('hidden');
+      if (commit && player && Math.abs(scrubTargetSec - scrubBaseSec) >= 2) {
+        player.setTime(scrubTargetSec, true, false);
+      }
+    };
+
     centerEl.addEventListener('pointerdown', (e) => {
       if (state.touchLocked || (e.button !== 0 && e.pointerType === 'mouse')) return;
+      try {
+        centerEl.setPointerCapture(e.pointerId);
+      } catch (err) {
+        // Ignore capture errors
+      }
       clearTimeout(holdTimer);
       isHolding2x = false;
+      isScrubbing = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      scrubBaseSec = player ? player.captureLivePosition() : 0;
+      scrubTargetSec = scrubBaseSec;
+
       holdTimer = setTimeout(() => {
+        if (isScrubbing) return;
         if (player && player.startHoldSpeed(2.0)) {
           isHolding2x = true;
           clearTimeout(singleTapTimer);
@@ -2467,7 +2602,40 @@
       }, 330);
     });
 
+    centerEl.addEventListener('pointermove', (e) => {
+      if (startX === null || state.touchLocked || isHolding2x) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+
+      if (!isScrubbing && Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+        clearTimeout(singleTapTimer);
+        isScrubbing = true;
+      }
+
+      if (isScrubbing) {
+        if (e.cancelable) e.preventDefault();
+        const width = Math.max(200, centerEl.clientWidth || 320);
+        // Full horizontal drag across center zone = ±180 seconds (3 minutes)
+        const deltaSec = Math.round((dx / width) * 180);
+        const maxDur = player && player.durationSec > 0 ? player.durationSec : scrubBaseSec + 7200;
+        scrubTargetSec = Math.min(maxDur, Math.max(0, scrubBaseSec + deltaSec));
+        const actualDelta = scrubTargetSec - scrubBaseSec;
+        const sign = actualDelta >= 0 ? '+' : '-';
+        $('scrubHudTime').textContent = formatTime(scrubTargetSec);
+        $('scrubHudDelta').textContent = `${sign}${formatTime(Math.abs(actualDelta))}`;
+        $('scrubHud').classList.remove('hidden');
+      }
+    });
+
     centerEl.addEventListener('pointerup', (e) => {
+      startX = null;
+      startY = null;
+      if (isScrubbing) {
+        finishScrub(true);
+        return;
+      }
       if (isHolding2x) {
         releaseHold2x();
         return;
@@ -2496,8 +2664,12 @@
       }
     });
 
-    centerEl.addEventListener('pointercancel', releaseHold2x);
-    centerEl.addEventListener('pointerleave', releaseHold2x);
+    centerEl.addEventListener('pointercancel', () => {
+      startX = null;
+      startY = null;
+      releaseHold2x();
+      finishScrub(false);
+    });
   }
 
   // Register Service Worker for PWA

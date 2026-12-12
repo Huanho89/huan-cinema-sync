@@ -29,6 +29,9 @@ window.HybridPlayer = (function () {
       this.streamQuality = '';
       this.nativeVideo = null;
       this.fbVideo = null;
+      this.audioCtx = null;
+      this.gainNode = null;
+      this.audioBoost = 1;
       this.loadToken = 0;
 
       this.currentSec = 0;
@@ -315,6 +318,16 @@ window.HybridPlayer = (function () {
     }
 
     cleanupNativeVideo() {
+      if (this.audioCtx) {
+        try {
+          this.audioCtx.close();
+        } catch (e) {
+          // Ignore AudioContext close errors
+        }
+        this.audioCtx = null;
+        this.gainNode = null;
+      }
+      this.audioBoost = 1;
       if (this.nativeVideo) {
         try {
           this.nativeVideo.pause();
@@ -593,6 +606,93 @@ window.HybridPlayer = (function () {
         } else {
           this.nativeVideo.pause();
         }
+      }
+    }
+
+    async requestPiP() {
+      if (this.mode !== 'native' || !this.nativeVideo) {
+        return { ok: false, message: 'Cửa sổ nổi (PiP) chỉ hỗ trợ khi phát ở chế độ ⚡ HTML5 Native.' };
+      }
+      if (!document.pictureInPictureEnabled || !this.nativeVideo.requestPictureInPicture) {
+        return { ok: false, message: 'Trình duyệt này chưa hỗ trợ Picture-in-Picture.' };
+      }
+      try {
+        if (document.pictureInPictureElement) {
+          await document.exitPictureInPicture();
+          return { ok: true, message: 'Đã thoát Cửa sổ nổi (PiP).' };
+        }
+        await this.nativeVideo.requestPictureInPicture();
+        return { ok: true, message: '🖼 Đã bật Cửa sổ nổi — Bạn có thể chuyển sang Zalo/app khác!' };
+      } catch (e) {
+        return { ok: false, message: 'Hãy bấm phát video trước rồi bật Cửa sổ nổi (PiP).' };
+      }
+    }
+
+    async setAudioBoost(multiplier) {
+      const target = Math.min(2.0, Math.max(1.0, Number(multiplier) || 1.0));
+      if (this.mode !== 'native' || !this.nativeVideo) {
+        return { ok: false, boost: 1.0, message: 'Khuếch đại loa chỉ hỗ trợ ở chế độ ⚡ HTML5 Native.' };
+      }
+
+      if (target === 1.0) {
+        this.audioBoost = 1.0;
+        if (this.gainNode) this.gainNode.gain.value = 1.0;
+        return { ok: true, boost: 1.0, message: '🔊 Âm lượng chuẩn 100%.' };
+      }
+
+      const video = this.nativeVideo;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) {
+        return { ok: false, boost: 1.0, message: 'Trình duyệt không hỗ trợ Web Audio Boost.' };
+      }
+
+      // If Web Audio graph is already attached safely, just update gain
+      if (this.audioCtx && this.gainNode) {
+        if (this.audioCtx.state === 'suspended') {
+          await this.audioCtx.resume().catch(() => {});
+        }
+        this.gainNode.gain.value = target;
+        this.audioBoost = target;
+        return { ok: true, boost: target, message: `🔊 Khuếch đại âm lượng: ${Math.round(target * 100)}%` };
+      }
+
+      // Probe CORS compatibility before attaching MediaElementSource (avoid silencing non-CORS FB CDN streams)
+      const currentSrc = video.currentSrc || video.src;
+      const wasPlaying = !video.paused;
+      const savedTime = video.currentTime || this.currentSec;
+
+      try {
+        const probe = await fetch(currentSrc, { method: 'HEAD', mode: 'cors', referrerPolicy: 'no-referrer' });
+        if (!probe.ok) throw new Error('CORS blocked');
+      } catch (e) {
+        return {
+          ok: false,
+          boost: 1.0,
+          message: 'Nguồn video này không cho phép khuếch đại >100% do chính sách CORS của Facebook.'
+        };
+      }
+
+      try {
+        video.crossOrigin = 'anonymous';
+        video.src = currentSrc;
+        video.currentTime = savedTime;
+        const ctx = new AudioCtx();
+        const srcNode = ctx.createMediaElementSource(video);
+        const gain = ctx.createGain();
+        gain.gain.value = target;
+        srcNode.connect(gain);
+        gain.connect(ctx.destination);
+        this.audioCtx = ctx;
+        this.gainNode = gain;
+        this.audioBoost = target;
+        if (wasPlaying) video.play().catch(() => {});
+        return { ok: true, boost: target, message: `🔊 Đã bật khuếch đại loa ${Math.round(target * 100)}%!` };
+      } catch (e) {
+        video.removeAttribute('crossorigin');
+        video.src = currentSrc;
+        video.currentTime = savedTime;
+        if (wasPlaying) video.play().catch(() => {});
+        return { ok: false, boost: 1.0, message: 'Không thể bật khuếch đại trên nguồn video này.' };
       }
     }
 

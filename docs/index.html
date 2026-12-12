@@ -18,6 +18,8 @@
   <div id="fb-root"></div>
   <!-- Lights Off Dimmer Overlay [B] -->
   <div id="lightsOffOverlay" class="lights-off-overlay hidden" aria-hidden="true"></div>
+  <!-- Mobile Bottom Sheet Backdrop [v2.3] -->
+  <div id="sheetBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
 
   <!-- Top Navigation -->
   <header class="topbar">
@@ -155,6 +157,11 @@
               <span id="gestureHudValue" class="gesture-hud-val">100%</span>
             </div>
             <div id="seekBurstBadge" class="seek-burst-badge hidden"></div>
+            <!-- [v2.3] Horizontal Swipe Scrub HUD -->
+            <div id="scrubHud" class="scrub-hud hidden">
+              <strong id="scrubHudTime">00:00</strong>
+              <span id="scrubHudDelta">+00:00</span>
+            </div>
 
             <!-- [v2.2] Touch Lock Overlay (for Galaxy Fold anti-accidental touch in Fullscreen) -->
             <div id="touchLockOverlay" class="touch-lock-overlay hidden">
@@ -255,11 +262,13 @@
                 </div>
               </div>
 
-              <!-- Compact More Menu -->
+              <!-- Compact More Menu (Bottom Sheet on Mobile) -->
               <div class="dropdown-wrap">
                 <button type="button" class="btn-ghost-sm" id="btnMoreActions" aria-label="Thêm tùy chọn">⋯ Khác</button>
                 <div id="menuMoreActions" class="dropdown-menu dropdown-right hidden">
                   <button type="button" class="dropdown-item" id="btnAddBookmark">🔖 Lưu đoạn hay (B)</button>
+                  <button type="button" class="dropdown-item" id="btnPiP">🖼 Cửa sổ nổi (PiP)</button>
+                  <button type="button" class="dropdown-item" id="btnCycleBoost">🔊 Khuếch đại loa: <strong id="boostValLabel">100%</strong></button>
                   <button type="button" class="dropdown-item" id="btnSwitchIframe">🔄 Đổi sang Player Iframe</button>
                   <a id="btnOpenFbExternal" class="dropdown-item" href="#" target="_blank" rel="noopener noreferrer">↗ Mở gốc trên Facebook</a>
                 </div>

@@ -4,6 +4,20 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.3.0] - 2026-12-12
+
+### Added
+- Ra mắt **Huan Cinema Sync v2.3 — World-Class Mobile Cinema UX** (chắt lọc 6 tinh hoa từ YouTube Mobile, Netflix, MX Player Pro & Bilibili):
+  - **Netflix Auto-Hide Fullscreen Controls (3s):** Thanh nút nổi trong Fullscreen tự mờ ẩn sau 3 giây không chạm để màn hình sạch 100%, chạm nhẹ hiện lại ngay.
+  - **YouTube Mobile Bottom Sheet:** Tự động chuyển các menu `⚡ 1x`, `🌙 Hẹn giờ`, `⋯ Khác` trên Mobile/Fold thành bảng trượt mượt từ đáy màn hình (kèm backdrop mờ & nút bấm to 1 ngón cái).
+  - **YouTube Pinch-to-Zoom 2 ngón tay:** Véo bung 2 ngón trong Fullscreen để chuyển sang `⤢ Lấp đầy` màn hình Galaxy Fold, véo thu vào để quay về `Vừa khung gốc` kèm rung phản hồi.
+  - **MX Player Vuốt NGANG tua chính xác:** Vuốt ngang ngón tay giữa khung video (HTML5 Native) hiện đồng hồ nổi **`1:15:30 (+02:15)`**, thả tay nhảy chuẩn đúng giây.
+  - **MX Player Audio Boost (`100% → 200%`):** Khuếch đại âm lượng qua Web Audio API (`GainNode`) có bước kiểm tra CORS an toàn tránh làm mất tiếng video FB.
+  - **Edge-to-Edge Mobile Watch Mode & Picture-in-Picture (`🖼 Cửa sổ nổi`):** Ẩn thanh Topbar thừa khi vào màn hình Xem phim trên Mobile (+15% diện tích xem) và hỗ trợ cửa sổ nổi PiP để vừa xem phim vừa lướt Zalo/app khác.
+  - **Developer**: Cập nhật [index.html](file:///d:/xem phim link FB/docs/index.html), [styles.css](file:///d:/xem phim link FB/docs/css/styles.css), [player.js](file:///d:/xem phim link FB/docs/js/player.js), [app.js](file:///d:/xem phim link FB/docs/js/app.js), và nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.3`.
+  - **PM**: Đưa trải nghiệm trình phát di động đạt chuẩn thương mại ngang các ứng dụng xem phim hàng đầu trên Android & Galaxy Fold.
+  - **Người dùng cuối**: Xem phim trên điện thoại/Galaxy Fold mượt, thoáng, toàn thao tác 1–2 ngón tự nhiên (véo zoom, vuốt ngang tua, bảng trượt đáy, cửa sổ nổi PiP, loa khuếch đại).
+
 ## [2.2.0] - 2026-12-12
 
 ### Added
