@@ -4,6 +4,14 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.5.2] - 2026-12-12
+
+### Fixed
+- **Giải quyết triệt để lỗi màn hình đen trong Chrome Document PiP cho video Facebook bằng trang cùng nguồn [pip.html](file:///d:/xem phim link FB/docs/pip.html) (v2.5.2):**
+  - **Developer**: Tạo trang HTTPS cùng nguồn [docs/pip.html](file:///d:/xem phim link FB/docs/pip.html) (tải Facebook JS SDK trên đúng origin `https://huanho89.github.io`, tự động tua tới đúng mốc `?t=...`, đồng bộ ngược tiến độ về tab chính qua `postMessage`, tích hợp trọn bộ thanh Stealth `📊 Ẩn`, `👻 Độ mờ`, `👁 Tự mờ`, `◐ B&W` và nút dự phòng **`❐ Cửa sổ rời`** mở Chrome Mini Popup); cập nhật [player.js](file:///d:/xem phim link FB/docs/js/player.js) & [sw.js](file:///d:/xem phim link FB/docs/sw.js) (`v2.5.2`).
+  - **PM**: Khắc phục hạn chế `about:blank` origin của Chrome Document PiP khi nhúng Facebook Video Player và bổ sung phương án dự phòng 100% chắc ăn (`❐ Cửa sổ rời`).
+  - **Người dùng cuối**: Video Facebook hiển thị sắc nét và tự tua đúng mốc ngay trong cửa sổ PiP Ẩn mình, đồng thời vẫn đồng bộ tiến độ về Google Sheets; nếu cần có nút **`❐ Cửa sổ rời`** mở cửa sổ mini Chrome chuẩn HTTPS 1 chạm.
+
 ## [2.5.1] - 2026-12-12
 
 ### Fixed

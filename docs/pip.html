@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Q4_Notes_Workspace</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #0b0c0e;
+      color: #f4f1ea;
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+    .stage-wrap {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      background: #000;
+      overflow: hidden;
+    }
+    .media-host {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      transition: opacity 0.2s ease, filter 0.2s ease;
+    }
+    .media-host .fb-video,
+    .media-host .fb-video > span,
+    .media-host iframe {
+      display: block !important;
+      width: 100% !important;
+      height: 100% !important;
+      border: none !important;
+    }
+    .hidden { display: none !important; }
+    .loading-tip {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: #0b0c0e;
+      color: #94a3b8;
+      font-size: 12px;
+      z-index: 5;
+      pointer-events: none;
+    }
+    .pip-boss-mask {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      background: #f8fafc;
+      color: #1e293b;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 11px;
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .pip-boss-title {
+      font-weight: 700;
+      font-size: 12px;
+      color: #0f172a;
+      border-bottom: 1px solid #cbd5e1;
+      padding-bottom: 5px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .pip-boss-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10.5px;
+    }
+    .pip-boss-tbl th, .pip-boss-tbl td {
+      border: 1px solid #e2e8f0;
+      padding: 4px 6px;
+      text-align: left;
+    }
+    .pip-boss-tbl th {
+      background: #f1f5f9;
+      color: #334155;
+    }
+    .pip-boss-hint {
+      margin-top: auto;
+      font-size: 10px;
+      color: #94a3b8;
+      text-align: right;
+    }
+    .pip-bar {
+      height: 32px;
+      padding: 0 6px;
+      background: #14161a;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      opacity: 0.45;
+      transition: opacity 0.2s ease;
+    }
+    body:hover .pip-bar { opacity: 1; }
+    .pip-bar-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+    }
+    .pip-btn {
+      background: #1c1f26;
+      color: #cbd5e1;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 5px;
+      padding: 3px 7px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .pip-btn:hover { border-color: #f59e0b; color: #fff; }
+    .pip-btn.active {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: #f59e0b;
+      color: #f59e0b;
+    }
+    .pip-btn-boss {
+      background: rgba(229, 57, 53, 0.2);
+      border-color: rgba(229, 57, 53, 0.45);
+      color: #fca5a5;
+    }
+  </style>
+</head>
+<body>
+  <div id="fb-root"></div>
+  <div class="stage-wrap">
+    <div id="mediaHost" class="media-host"></div>
+    <div id="loadingTip" class="loading-tip">Đang tải video Facebook...</div>
+
+    <div id="bossMask" class="pip-boss-mask hidden">
+      <div class="pip-boss-title"><span>📊 Q4_KPI_Monitor.xlsx</span><span>Sync OK</span></div>
+      <table class="pip-boss-tbl">
+        <thead><tr><th>Task</th><th>Status</th><th>KPI</th></tr></thead>
+        <tbody>
+          <tr><td>Weekly Ops Sync</td><td>Active</td><td>94.2%</td></tr>
+          <tr><td>Channel Audit</td><td>Review</td><td>87.5%</td></tr>
+          <tr><td>Q4 Allocation</td><td>On Track</td><td>91.0%</td></tr>
+          <tr><td>Data Pipeline</td><td>Verified</td><td>99.1%</td></tr>
+        </tbody>
+      </table>
+      <div class="pip-boss-hint">Esc / click để quay lại</div>
+    </div>
+  </div>
+
+  <div class="pip-bar">
+    <div class="pip-bar-group">
+      <button type="button" class="pip-btn pip-btn-boss" id="btnBoss" title="Ngụy trang bảng tính + Tắt tiếng ngay (Esc)">📊 Ẩn</button>
+      <button type="button" class="pip-btn" id="btnOpacity" title="Độ mờ video">👻 100%</button>
+      <button type="button" class="pip-btn" id="btnAutoFade" title="Tự mờ khi rê chuột ra ngoài">👁 Tự mờ</button>
+      <button type="button" class="pip-btn" id="btnGray" title="Chế độ đen trắng">◐ B&amp;W</button>
+      <button type="button" class="pip-btn" id="btnDetach" title="Mở cửa sổ Chrome rời nếu khung bị đen">❐ Cửa sổ rời</button>
+    </div>
+    <button type="button" class="pip-btn" id="btnReturn" title="Đóng và quay về tab chính">↩</button>
+  </div>
+
+  <script>
+    (function () {
+      const qp = new URLSearchParams(window.location.search);
+      const videoUrl = qp.get('href') || '';
+      const startSec = Math.max(0, Math.floor(Number(qp.get('t')) || 0));
+      const appId = qp.get('appId') || '2248238362742414';
+      const episodeId = qp.get('epId') || '';
+      const isStealth = qp.get('stealth') === '1';
+      const isStandalone = qp.get('standalone') === '1';
+      const customTitle = qp.get('title') || 'Huan Cinema Sync';
+
+      document.title = isStealth ? 'Q4_Notes_Workspace' : customTitle;
+
+      const mediaHost = document.getElementById('mediaHost');
+      const loadingTip = document.getElementById('loadingTip');
+      const bossMask = document.getElementById('bossMask');
+      const btnBoss = document.getElementById('btnBoss');
+      const btnOpacity = document.getElementById('btnOpacity');
+      const btnAutoFade = document.getElementById('btnAutoFade');
+      const btnGray = document.getElementById('btnGray');
+      const btnDetach = document.getElementById('btnDetach');
+      const btnReturn = document.getElementById('btnReturn');
+
+      if (isStandalone) {
+        btnDetach.classList.add('hidden');
+      }
+
+      let fbVideo = null;
+      let fallbackIframe = null;
+      let currentSec = startSec;
+      let hasSeeked = false;
+      let pollTimer = null;
+
+      // Notify parent/opener tab of live progress so Google Sheets stays synced
+      function notifyParent(type, extra) {
+        const msg = Object.assign({ type, episodeId, currentSec }, extra || {});
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage(msg, window.location.origin);
+          }
+        } catch (e) {}
+        try {
+          if (window.opener && !window.opener.closed) {
+            window.opener.postMessage(msg, window.location.origin);
+          }
+        } catch (e) {}
+      }
+
+      function renderIframeFallback() {
+        loadingTip.classList.add('hidden');
+        if (!videoUrl) return;
+        const w = Math.max(300, Math.floor(mediaHost.clientWidth || 380));
+        const src = 'https://www.facebook.com/plugins/video.php?href=' + encodeURIComponent(videoUrl) + '&show_text=false&width=' + w;
+        mediaHost.innerHTML = '';
+        fallbackIframe = document.createElement('iframe');
+        fallbackIframe.src = src;
+        fallbackIframe.setAttribute('allow', 'autoplay; fullscreen; clipboard-write; encrypted-media; picture-in-picture; web-share');
+        fallbackIframe.setAttribute('allowfullscreen', 'true');
+        fallbackIframe.setAttribute('scrolling', 'no');
+        mediaHost.appendChild(fallbackIframe);
+      }
+
+      function initFacebookPlayer() {
+        if (!videoUrl) {
+          loadingTip.textContent = 'Không tìm thấy link video.';
+          return;
+        }
+        let attached = false;
+        const fallbackTimer = setTimeout(() => {
+          if (!attached) {
+            loadingTip.classList.add('hidden');
+          }
+        }, 4500);
+
+        window.fbAsyncInit = function () {
+          try {
+            window.FB.init({ appId: appId || undefined, xfbml: false, version: 'v21.0' });
+            window.FB.Event.subscribe('xfbml.ready', function (msg) {
+              if (msg && msg.type === 'video' && msg.instance) {
+                attached = true;
+                clearTimeout(fallbackTimer);
+                loadingTip.classList.add('hidden');
+                fbVideo = msg.instance;
+
+                fbVideo.subscribe('startedPlaying', function () {
+                  if (!hasSeeked && startSec > 3) {
+                    hasSeeked = true;
+                    try {
+                      fbVideo.seek(startSec);
+                      setTimeout(() => {
+                        try {
+                          if (fbVideo && fbVideo.getCurrentPosition() < startSec - 5) {
+                            fbVideo.seek(startSec);
+                          }
+                        } catch (e) {}
+                      }, 700);
+                    } catch (e) {}
+                  }
+                });
+
+                fbVideo.subscribe('paused', function () {
+                  try {
+                    const p = Math.floor(fbVideo.getCurrentPosition() || 0);
+                    if (p > 0) {
+                      currentSec = p;
+                      notifyParent('hcs_pip_sync', { force: true, reason: 'pause' });
+                    }
+                  } catch (e) {}
+                });
+
+                clearInterval(pollTimer);
+                pollTimer = setInterval(() => {
+                  try {
+                    const p = Math.floor(fbVideo.getCurrentPosition() || 0);
+                    if (p > 0 && Math.abs(p - currentSec) >= 10) {
+                      currentSec = p;
+                      notifyParent('hcs_pip_sync', { force: false, reason: 'pip_interval' });
+                    }
+                  } catch (e) {}
+                }, 5000);
+              }
+            });
+
+            const w = Math.max(300, Math.floor(mediaHost.clientWidth || 380));
+            const div = document.createElement('div');
+            div.className = 'fb-video';
+            div.setAttribute('data-href', videoUrl);
+            div.setAttribute('data-width', String(w));
+            div.setAttribute('data-show-text', 'false');
+            div.setAttribute('data-allowfullscreen', 'true');
+            mediaHost.innerHTML = '';
+            mediaHost.appendChild(div);
+
+            window.FB.XFBML.parse(mediaHost, function () {
+              loadingTip.classList.add('hidden');
+            });
+          } catch (e) {
+            renderIframeFallback();
+          }
+        };
+
+        const s = document.createElement('script');
+        s.async = true;
+        s.defer = true;
+        s.crossOrigin = 'anonymous';
+        s.src = 'https://connect.facebook.net/vi_VN/sdk.js';
+        s.onerror = renderIframeFallback;
+        document.body.appendChild(s);
+      }
+
+      // Stealth Controls
+      const opacityLevels = [1, 0.72, 0.42, 0.22];
+      const stealth = {
+        opacityIdx: isStealth ? 1 : 0,
+        autoFade: isStealth,
+        grayscale: isStealth,
+        bossActive: false,
+        mouseInside: true
+      };
+
+      function applyVisuals() {
+        const baseOp = opacityLevels[stealth.opacityIdx];
+        const effOp = stealth.autoFade && !stealth.mouseInside ? Math.min(baseOp, 0.25) : baseOp;
+        const effGray = stealth.grayscale || (stealth.autoFade && !stealth.mouseInside);
+
+        mediaHost.style.opacity = String(effOp);
+        mediaHost.style.filter = effGray ? 'grayscale(100%) contrast(0.9)' : '';
+
+        btnOpacity.textContent = '👻 ' + Math.round(baseOp * 100) + '%';
+        btnOpacity.classList.toggle('active', stealth.opacityIdx > 0);
+        btnAutoFade.classList.toggle('active', stealth.autoFade);
+        btnGray.classList.toggle('active', stealth.grayscale);
+        btnBoss.classList.toggle('active', stealth.bossActive);
+      }
+
+      function toggleBoss() {
+        stealth.bossActive = !stealth.bossActive;
+        bossMask.classList.toggle('hidden', !stealth.bossActive);
+        if (stealth.bossActive) {
+          document.title = 'Q4_KPI_Monitor.xlsx';
+          if (fbVideo) {
+            try {
+              const p = Math.floor(fbVideo.getCurrentPosition() || 0);
+              if (p > 0) currentSec = p;
+              fbVideo.pause();
+            } catch (e) {}
+            notifyParent('hcs_pip_sync', { force: true, reason: 'pause' });
+          } else if (fallbackIframe) {
+            fallbackIframe.dataset.savedSrc = fallbackIframe.src;
+            fallbackIframe.src = 'about:blank';
+          }
+        } else {
+          document.title = isStealth ? 'Q4_Notes_Workspace' : customTitle;
+          if (fallbackIframe && fallbackIframe.dataset.savedSrc) {
+            fallbackIframe.src = fallbackIframe.dataset.savedSrc;
+          }
+        }
+        applyVisuals();
+      }
+
+      btnBoss.addEventListener('click', toggleBoss);
+      bossMask.addEventListener('click', toggleBoss);
+      btnOpacity.addEventListener('click', () => {
+        stealth.opacityIdx = (stealth.opacityIdx + 1) % opacityLevels.length;
+        applyVisuals();
+      });
+      btnAutoFade.addEventListener('click', () => {
+        stealth.autoFade = !stealth.autoFade;
+        applyVisuals();
+      });
+      btnGray.addEventListener('click', () => {
+        stealth.grayscale = !stealth.grayscale;
+        applyVisuals();
+      });
+      btnDetach.addEventListener('click', () => {
+        const popupUrl = window.location.pathname + '?' + new URLSearchParams({
+          href: videoUrl,
+          t: String(currentSec),
+          appId,
+          epId: episodeId,
+          title: customTitle,
+          stealth: isStealth ? '1' : '0',
+          standalone: '1'
+        }).toString();
+        window.open(popupUrl, 'hcs_stealth_popup', 'popup=yes,width=380,height=265,resizable=yes');
+        notifyParent('hcs_pip_close', {});
+      });
+      btnReturn.addEventListener('click', () => {
+        notifyParent('hcs_pip_sync', { force: true, reason: 'pip_close' });
+        if (isStandalone) {
+          window.close();
+        } else {
+          notifyParent('hcs_pip_close', {});
+        }
+      });
+
+      document.addEventListener('mouseenter', () => {
+        stealth.mouseInside = true;
+        applyVisuals();
+      });
+      document.addEventListener('mouseleave', () => {
+        stealth.mouseInside = false;
+        applyVisuals();
+      });
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape' || ev.key === 'x' || ev.key === 'X') {
+          ev.preventDefault();
+          toggleBoss();
+        }
+      });
+      window.addEventListener('pagehide', () => {
+        if (fbVideo) {
+          try {
+            const p = Math.floor(fbVideo.getCurrentPosition() || 0);
+            if (p > 0) currentSec = p;
+          } catch (e) {}
+        }
+        notifyParent('hcs_pip_sync', { force: true, reason: 'pip_close' });
+      });
+
+      applyVisuals();
+      initFacebookPlayer();
+    })();
+  </script>
+</body>
+</html>
