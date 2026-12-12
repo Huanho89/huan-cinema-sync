@@ -748,6 +748,10 @@ window.HybridPlayer = (function () {
           }
 
           // Native HTML5 <video> path: move #playerStage directly (zero reload!)
+          const wasNativePlaying = this.nativeVideo && !this.nativeVideo.paused;
+          const savedNativeTime = this.nativeVideo ? this.nativeVideo.currentTime : this.currentSec;
+          const savedNativeRate = this.nativeVideo ? this.nativeVideo.playbackRate : this.playbackRate;
+
           const style = pipWin.document.createElement('style');
           style.textContent = `
             * { box-sizing: border-box; }
@@ -767,7 +771,17 @@ window.HybridPlayer = (function () {
               background: #000; overflow: hidden;
               transition: opacity 0.2s ease, filter 0.2s ease;
             }
-            video { display: block !important; width: 100% !important; height: 100% !important; background: #000; }
+            .fb-player-host {
+              position: relative; width: 100%; height: 100%; display: block;
+            }
+            .gesture-zone, .fs-toolbar, .player-overlay, .touch-lock-overlay,
+            .speed-hold-badge, .gesture-hud, .seek-burst-badge, .scrub-hud {
+              display: none !important;
+            }
+            video, .native-video-player {
+              display: block !important; width: 100% !important; height: 100% !important;
+              object-fit: contain; background: #000;
+            }
             .hidden { display: none !important; }
             .brightness-overlay { position: absolute; inset: 0; background: #000; pointer-events: none; z-index: 6; }
             .pip-boss-mask {
@@ -784,7 +798,7 @@ window.HybridPlayer = (function () {
             .pip-bar {
               height: 30px; padding: 0 6px; background: #14161a; border-top: 1px solid rgba(255,255,255,0.08);
               display: flex; align-items: center; justify-content: space-between; gap: 4px;
-              opacity: 0.45; transition: opacity 0.2s ease;
+              opacity: 0.55; transition: opacity 0.2s ease;
             }
             body:hover .pip-bar { opacity: 1; }
             .pip-bar-group { display: flex; align-items: center; gap: 4px; }
@@ -820,6 +834,17 @@ window.HybridPlayer = (function () {
           `;
           wrap.appendChild(bossMask);
           pipWin.document.body.appendChild(wrap);
+
+          // Chrome auto-pauses HTML5 <video> when moving across documents -> resume AFTER attached to pipWin.document.body!
+          if (this.nativeVideo) {
+            this.nativeVideo.playbackRate = savedNativeRate || 1;
+            if (savedNativeTime > 0 && Math.abs((this.nativeVideo.currentTime || 0) - savedNativeTime) > 2) {
+              try { this.nativeVideo.currentTime = savedNativeTime; } catch (e) {}
+            }
+            if (wasNativePlaying) {
+              this.nativeVideo.play().catch(() => {});
+            }
+          }
 
           const bar = pipWin.document.createElement('div');
           bar.className = 'pip-bar';
@@ -883,6 +908,7 @@ window.HybridPlayer = (function () {
           if (options.onToggle) options.onToggle(true, isStealth);
 
           pipWin.addEventListener('pagehide', () => {
+            const shouldResumeBack = this.nativeVideo && !this.nativeVideo.paused;
             stageEl.style.opacity = '';
             stageEl.style.filter = '';
             if (placeholderEl) {
@@ -890,6 +916,9 @@ window.HybridPlayer = (function () {
               placeholderEl.after(stageEl);
             } else {
               watchMainEl.prepend(stageEl);
+            }
+            if (shouldResumeBack && this.nativeVideo) {
+              this.nativeVideo.play().catch(() => {});
             }
             this.docPipWindow = null;
             if (options.onToggle) options.onToggle(false, false);

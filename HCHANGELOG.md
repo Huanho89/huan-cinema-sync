@@ -4,6 +4,14 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.5.4] - 2026-12-12
+
+### Fixed
+- **Sửa dứt điểm lỗi khung HTML5 Native `<video>` bị sập chiều cao (`0px`) & tự dừng khi chuyển vào cửa sổ `🥷 PiP Ẩn mình` (v2.5.4):**
+  - **Developer**: Bổ sung CSS `.fb-player-host { width: 100%; height: 100%; display: block; }` và ẩn các lớp `.gesture-zone` bên trong cửa sổ Document PiP, đồng thời tự động gọi `nativeVideo.play()` lại sau khi gắn vào `pipWin.document.body` (và sau khi trả về tab chính trên `pagehide`) trong [player.js](file:///d:/xem phim link FB/docs/js/player.js); nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.5.4`.
+  - **PM**: Khắc phục chính xác nguyên nhân màn hình đen khi video đang ở chế độ `⚡ HTML5 Native` (không phải FB Embed).
+  - **Người dùng cuối**: Video HTML5 Native chạy liền mạch, hiển thị rõ hình ngay khi mở `🥷 PiP Ẩn mình` mà không bị dừng hay mất hình.
+
 ## [2.5.3] - 2026-12-12
 
 ### Fixed
