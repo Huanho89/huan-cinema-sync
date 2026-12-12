@@ -625,7 +625,8 @@ window.HybridPlayer = (function () {
       const stageEl = document.getElementById('playerStage');
       const watchMainEl = document.getElementById('watchMain');
       const placeholderEl = document.getElementById('pipPlaceholder');
-      const titleText = options.title || 'Huan Cinema Sync';
+      const isStealth = Boolean(options.stealth);
+      const titleText = isStealth ? 'Q4_Notes_Workspace' : (options.title || 'Huan Cinema Sync');
 
       // Close existing Document PiP if already open
       if (this.docPipWindow && !this.docPipWindow.closed) {
@@ -643,8 +644,9 @@ window.HybridPlayer = (function () {
         }
       }
 
-      // Tier 1: Native HTML5 Video PiP (seamless zero-reload on Desktop Chrome & Android Chrome)
+      // Tier 1: Native HTML5 Video PiP (only when NOT requesting Stealth Document PiP)
       if (
+        !isStealth &&
         this.mode === 'native' &&
         this.nativeVideo &&
         document.pictureInPictureEnabled &&
@@ -654,77 +656,212 @@ window.HybridPlayer = (function () {
           await this.nativeVideo.requestPictureInPicture();
           return { ok: true, active: true, message: '🖼 Đã bật Picture-in-Picture!' };
         } catch (e) {
-          // Fall through to Document PiP if available
+          // Fall through to Document PiP
         }
       }
 
-      // Tier 2: Chrome / Edge Document Picture-in-Picture API (works on ALL Facebook Embed & Iframe videos!)
+      // Tier 2: Chrome / Edge Document Picture-in-Picture API (Full Stealth Controls + works on 100% of FB & HTML5 videos!)
       if ('documentPictureInPicture' in window && stageEl && watchMainEl) {
         try {
-          // Flush current timestamp before popping out (moving an iframe reloads it inside PiP)
           this.readSdkPosition(true);
           this.triggerSync(true);
 
           const pipWin = await window.documentPictureInPicture.requestWindow({
-            width: 520,
-            height: 332
+            width: isStealth ? 360 : 520,
+            height: isStealth ? 236 : 332
           });
           this.docPipWindow = pipWin;
 
-          // Inject minimal dark cinema styling into the floating Chrome PiP window
           const style = pipWin.document.createElement('style');
           style.textContent = `
             * { box-sizing: border-box; }
             html, body {
               margin: 0; padding: 0; width: 100%; height: 100%;
               background: #0b0c0e; color: #f4f1ea;
-              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+              font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
               display: flex; flex-direction: column; overflow: hidden;
+              user-select: none;
+            }
+            .pip-stage-wrap {
+              position: relative; flex: 1; width: 100%; min-height: 0;
+              background: #0b0c0e; overflow: hidden;
             }
             .player-stage {
-              position: relative; flex: 1; width: 100%; min-height: 0;
+              position: relative; width: 100%; height: 100%;
               background: #000; overflow: hidden;
+              transition: opacity 0.2s ease, filter 0.2s ease;
             }
             .fb-player-host, .fb-video, .fb-video > span, iframe, video {
               display: block !important; width: 100% !important; height: 100% !important; border: none !important;
             }
             .hidden { display: none !important; }
             .brightness-overlay { position: absolute; inset: 0; background: #000; pointer-events: none; z-index: 6; }
+
+            /* Stealth Boss Disguise inside PiP */
+            .pip-boss-mask {
+              position: absolute; inset: 0; z-index: 40;
+              background: #f8fafc; color: #1e293b;
+              padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+              font-size: 11px; overflow: hidden; cursor: pointer;
+            }
+            .pip-boss-title {
+              font-weight: 700; font-size: 12px; color: #0f172a;
+              border-bottom: 1px solid #cbd5e1; padding-bottom: 5px;
+              display: flex; justify-content: space-between;
+            }
+            .pip-boss-tbl { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+            .pip-boss-tbl th, .pip-boss-tbl td {
+              border: 1px solid #e2e8f0; padding: 4px 6px; text-align: left;
+            }
+            .pip-boss-tbl th { background: #f1f5f9; color: #334155; }
+            .pip-boss-hint { margin-top: auto; font-size: 10px; color: #94a3b8; text-align: right; }
+
+            /* Ultra-slim Stealth Toolbar */
             .pip-bar {
-              height: 36px; padding: 0 10px;
-              background: #14161a; border-top: 1px solid rgba(255,255,255,0.1);
-              display: flex; align-items: center; justify-content: space-between; gap: 8px;
-              font-size: 12px;
+              height: 30px; padding: 0 6px;
+              background: #14161a; border-top: 1px solid rgba(255,255,255,0.08);
+              display: flex; align-items: center; justify-content: space-between; gap: 4px;
+              opacity: 0.35; transition: opacity 0.2s ease;
             }
-            .pip-bar-title {
-              white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-              color: #f59e0b; font-weight: 600; flex: 1;
-            }
-            .pip-bar-btn {
-              background: #1c1f26; color: #f4f1ea; border: 1px solid rgba(255,255,255,0.16);
-              border-radius: 6px; padding: 4px 10px; font-size: 11.5px; font-weight: 600;
+            body:hover .pip-bar { opacity: 1; }
+            .pip-bar-group { display: flex; align-items: center; gap: 4px; }
+            .pip-btn {
+              background: #1c1f26; color: #cbd5e1; border: 1px solid rgba(255,255,255,0.12);
+              border-radius: 5px; padding: 2px 7px; font-size: 11px; font-weight: 600;
               cursor: pointer; white-space: nowrap;
             }
-            .pip-bar-btn:hover { border-color: #f59e0b; color: #f59e0b; }
+            .pip-btn:hover { border-color: #f59e0b; color: #fff; }
+            .pip-btn.active {
+              background: rgba(245, 158, 11, 0.18); border-color: #f59e0b; color: #f59e0b;
+            }
+            .pip-btn-boss {
+              background: rgba(229, 57, 53, 0.2); border-color: rgba(229, 57, 53, 0.45); color: #fca5a5;
+            }
           `;
           pipWin.document.head.appendChild(style);
           pipWin.document.title = titleText;
 
-          // Move #playerStage into the always-on-top Chrome PiP window
-          pipWin.document.body.appendChild(stageEl);
+          // Wrapper holding #playerStage + Boss Disguise mask
+          const wrap = pipWin.document.createElement('div');
+          wrap.className = 'pip-stage-wrap';
+          wrap.appendChild(stageEl);
 
+          const bossMask = pipWin.document.createElement('div');
+          bossMask.className = 'pip-boss-mask hidden';
+          bossMask.innerHTML = `
+            <div class="pip-boss-title"><span>📊 Q4_KPI_Monitor.xlsx</span><span>Sync OK</span></div>
+            <table class="pip-boss-tbl">
+              <thead><tr><th>Task</th><th>Status</th><th>KPI</th></tr></thead>
+              <tbody>
+                <tr><td>Weekly Ops Sync</td><td>Active</td><td>94.2%</td></tr>
+                <tr><td>Channel Audit</td><td>Review</td><td>87.5%</td></tr>
+                <tr><td>Q4 Allocation</td><td>On Track</td><td>91.0%</td></tr>
+                <tr><td>Data Pipeline</td><td>Verified</td><td>99.1%</td></tr>
+              </tbody>
+            </table>
+            <div class="pip-boss-hint">Esc / click để quay lại</div>
+          `;
+          wrap.appendChild(bossMask);
+          pipWin.document.body.appendChild(wrap);
+
+          // Ultra-slim Stealth Toolbar
           const bar = pipWin.document.createElement('div');
           bar.className = 'pip-bar';
-          bar.innerHTML = `<span class="pip-bar-title"></span><button type="button" class="pip-bar-btn">↩ Đưa về tab chính</button>`;
-          bar.querySelector('.pip-bar-title').textContent = titleText;
-          bar.querySelector('.pip-bar-btn').addEventListener('click', () => pipWin.close());
+          bar.innerHTML = `
+            <div class="pip-bar-group">
+              <button type="button" class="pip-btn pip-btn-boss" data-pip-act="boss" title="Ngụy trang bảng tính ngay (Esc)">📊 Ẩn (Esc)</button>
+              <button type="button" class="pip-btn" data-pip-act="opacity" title="Độ mờ video">👻 100%</button>
+              <button type="button" class="pip-btn" data-pip-act="autofade" title="Tự mờ xuống 22% khi rê chuột ra ngoài">👁 Tự mờ</button>
+              <button type="button" class="pip-btn" data-pip-act="gray" title="Chế độ đen trắng ít gây chú ý">◐ B&amp;W</button>
+            </div>
+            <button type="button" class="pip-btn" data-pip-act="return" title="Đưa về tab chính">↩</button>
+          `;
           pipWin.document.body.appendChild(bar);
 
-          if (placeholderEl) placeholderEl.classList.remove('hidden');
-          if (options.onToggle) options.onToggle(true);
+          // Stealth state inside PiP window
+          const opacityLevels = [1, 0.65, 0.35, 0.18];
+          const stealthState = {
+            opacityIdx: isStealth ? 1 : 0,
+            autoFade: isStealth,
+            grayscale: isStealth,
+            bossActive: false,
+            mouseInside: true
+          };
 
-          // Automatically restore #playerStage back to the main tab when PiP window closes
+          const btnBoss = bar.querySelector('[data-pip-act="boss"]');
+          const btnOpacity = bar.querySelector('[data-pip-act="opacity"]');
+          const btnAutoFade = bar.querySelector('[data-pip-act="autofade"]');
+          const btnGray = bar.querySelector('[data-pip-act="gray"]');
+
+          const applyStealthVisuals = () => {
+            const baseOpacity = opacityLevels[stealthState.opacityIdx];
+            const effectiveOpacity =
+              stealthState.autoFade && !stealthState.mouseInside ? Math.min(baseOpacity, 0.22) : baseOpacity;
+            const effectiveGray =
+              stealthState.grayscale || (stealthState.autoFade && !stealthState.mouseInside);
+
+            stageEl.style.opacity = String(effectiveOpacity);
+            stageEl.style.filter = effectiveGray ? 'grayscale(100%) contrast(0.88)' : '';
+
+            btnOpacity.textContent = `👻 ${Math.round(baseOpacity * 100)}%`;
+            btnOpacity.classList.toggle('active', stealthState.opacityIdx > 0);
+            btnAutoFade.classList.toggle('active', stealthState.autoFade);
+            btnGray.classList.toggle('active', stealthState.grayscale);
+            btnBoss.classList.toggle('active', stealthState.bossActive);
+          };
+
+          const togglePipBossMode = () => {
+            stealthState.bossActive = !stealthState.bossActive;
+            bossMask.classList.toggle('hidden', !stealthState.bossActive);
+            if (stealthState.bossActive) {
+              pipWin.document.title = 'Q4_KPI_Monitor.xlsx';
+              this.pauseAndPush();
+            } else {
+              pipWin.document.title = titleText;
+            }
+            applyStealthVisuals();
+          };
+
+          btnBoss.addEventListener('click', togglePipBossMode);
+          bossMask.addEventListener('click', togglePipBossMode);
+          btnOpacity.addEventListener('click', () => {
+            stealthState.opacityIdx = (stealthState.opacityIdx + 1) % opacityLevels.length;
+            applyStealthVisuals();
+          });
+          btnAutoFade.addEventListener('click', () => {
+            stealthState.autoFade = !stealthState.autoFade;
+            applyStealthVisuals();
+          });
+          btnGray.addEventListener('click', () => {
+            stealthState.grayscale = !stealthState.grayscale;
+            applyStealthVisuals();
+          });
+          bar.querySelector('[data-pip-act="return"]').addEventListener('click', () => pipWin.close());
+
+          pipWin.document.addEventListener('mouseenter', () => {
+            stealthState.mouseInside = true;
+            applyStealthVisuals();
+          });
+          pipWin.document.addEventListener('mouseleave', () => {
+            stealthState.mouseInside = false;
+            applyStealthVisuals();
+          });
+          pipWin.document.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Escape' || ev.key === 'x' || ev.key === 'X') {
+              ev.preventDefault();
+              togglePipBossMode();
+            }
+          });
+
+          applyStealthVisuals();
+
+          if (placeholderEl) placeholderEl.classList.remove('hidden');
+          if (options.onToggle) options.onToggle(true, isStealth);
+
+          // Restore #playerStage cleanly & reset inline stealth styles on close
           pipWin.addEventListener('pagehide', () => {
+            stageEl.style.opacity = '';
+            stageEl.style.filter = '';
             if (placeholderEl) {
               placeholderEl.classList.add('hidden');
               placeholderEl.after(stageEl);
@@ -732,13 +869,15 @@ window.HybridPlayer = (function () {
               watchMainEl.prepend(stageEl);
             }
             this.docPipWindow = null;
-            if (options.onToggle) options.onToggle(false);
+            if (options.onToggle) options.onToggle(false, false);
           });
 
           return {
             ok: true,
             active: true,
-            message: '🖼 Đã mở cửa sổ nổi Chrome (PiP) — Luôn nổi trên mọi tab & ứng dụng!'
+            message: isStealth
+              ? '🥷 Đã bật PiP Ẩn mình (rê chuột ra tự mờ, bấm Esc ngụy trang bảng tính ngay!)'
+              : '🖼 Đã mở cửa sổ nổi Chrome (PiP) — Có sẵn nút 📊 Ẩn (Esc), 👻 Độ mờ, 👁 Tự mờ!'
           };
         } catch (e) {
           return {
@@ -752,7 +891,7 @@ window.HybridPlayer = (function () {
       return {
         ok: false,
         active: false,
-        message: 'Trình duyệt hiện tại chưa hỗ trợ Picture-in-Picture cho chế độ Facebook Embed (hãy dùng Chrome/Edge PC mới nhất hoặc chế độ ⚡ HTML5 Native).'
+        message: 'Trình duyệt hiện tại chưa hỗ trợ Document Picture-in-Picture (hãy dùng Chrome/Edge PC mới nhất).'
       };
     }
 

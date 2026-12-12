@@ -1972,8 +1972,8 @@
       }
     });
 
-    // [v2.4] Dual Picture-in-Picture (Native Video PiP + Chrome Document PiP for Facebook Embed) & Audio Boost
-    const triggerPiP = async () => {
+    // [v2.5] Dual & Stealth Picture-in-Picture + Main Tab Boss Key (X)
+    const triggerPiP = async (stealthMode = false) => {
       if (!player) return;
       const mov = state.movies.find((m) => m.movie_id === state.activeMovieId);
       const ep = state.episodes.find((e) => e.episode_id === state.activeEpisodeId);
@@ -1982,19 +1982,40 @@
         : 'Huan Cinema Sync';
       const res = await player.requestPiP({
         title: titleText,
-        onToggle: (isActive) => {
+        stealth: Boolean(stealthMode),
+        onToggle: (isActive, wasStealth) => {
           const topBtn = $('btnTopPiP');
+          const stealthBtn = $('btnStealthPiP');
           if (topBtn) {
-            topBtn.classList.toggle('pip-active', isActive);
-            topBtn.textContent = isActive ? '↩ Thoát PiP' : '🖼 PiP';
+            topBtn.classList.toggle('pip-active', isActive && !wasStealth);
+            topBtn.textContent = isActive && !wasStealth ? '↩ Thoát PiP' : '🖼 PiP';
           }
+          if (stealthBtn) {
+            stealthBtn.classList.toggle('pip-active', isActive && wasStealth);
+            stealthBtn.textContent = isActive && wasStealth ? '↩ Thoát Ẩn mình' : '🥷 PiP Ẩn mình';
+          }
+          document.title = isActive && wasStealth ? 'Q4_Notes_Workspace' : 'Huan Cinema Sync';
         }
       });
-      showToast(res.message, 2800);
+      showToast(res.message, 3200);
     };
 
-    $('btnPiP').addEventListener('click', triggerPiP);
-    $('btnTopPiP').addEventListener('click', triggerPiP);
+    const toggleMainBossKey = () => {
+      const overlay = $('bossOverlay');
+      const willShow = overlay.classList.contains('hidden');
+      overlay.classList.toggle('hidden', !willShow);
+      if (willShow) {
+        document.title = 'Q4_Operation_Checklist_2026.xlsx';
+        if (player) player.pauseAndPush();
+      } else {
+        document.title = 'Huan Cinema Sync';
+      }
+    };
+
+    $('btnPiP').addEventListener('click', () => triggerPiP(false));
+    $('btnTopPiP').addEventListener('click', () => triggerPiP(false));
+    $('btnStealthPiP').addEventListener('click', () => triggerPiP(true));
+    $('btnBossReturn').addEventListener('click', toggleMainBossKey);
     $('btnRestoreFromPip').addEventListener('click', () => {
       if (player) player.closeDocumentPiP();
     });
@@ -2469,11 +2490,19 @@
       syncFromServer(false);
     });
 
-    // PC Keyboard Shortcuts in Watch View
+    // PC Keyboard Shortcuts in Watch View (+ Global Boss Key X)
     document.addEventListener('keydown', (e) => {
-      if (!state.activeMovieId) return;
       const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+      // Global Boss Key [X]: instant work spreadsheet disguise anywhere in the app
+      if (e.key === 'x' || e.key === 'X') {
+        e.preventDefault();
+        toggleMainBossKey();
+        return;
+      }
+
+      if (!state.activeMovieId) return;
       const anyModalOpen = Boolean(document.querySelector('.modal-backdrop:not(.hidden)'));
       if (anyModalOpen) return;
 

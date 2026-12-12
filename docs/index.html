@@ -20,6 +20,35 @@
   <div id="lightsOffOverlay" class="lights-off-overlay hidden" aria-hidden="true"></div>
   <!-- Mobile Bottom Sheet Backdrop [v2.3] -->
   <div id="sheetBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <!-- [v2.5] Boss Key Work Disguise Overlay for Main Tab (Shortcut: X) -->
+  <div id="bossOverlay" class="boss-overlay hidden" aria-hidden="true">
+    <div class="boss-header">
+      <div class="boss-doc-title">📄 Q4_Operation_Checklist_2026.xlsx — Saved</div>
+      <div class="boss-toolbar-fake">File &nbsp; Edit &nbsp; View &nbsp; Insert &nbsp; Format &nbsp; Data &nbsp; Tools</div>
+    </div>
+    <div class="boss-body">
+      <table class="boss-table">
+        <thead>
+          <tr><th>Code</th><th>Workstream / Deliverable</th><th>Owner</th><th>Target</th><th>Status</th><th>Progress</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>OPS-101</td><td>Weekly KPI Reconciliation &amp; Channel Audit</td><td>Operations</td><td>15/12/2026</td><td>In Progress</td><td>84%</td></tr>
+          <tr><td>OPS-102</td><td>Cross-Platform Data Pipeline Sync Review</td><td>Analytics</td><td>18/12/2026</td><td>On Track</td><td>92%</td></tr>
+          <tr><td>OPS-103</td><td>Q4 Resource Allocation &amp; Cost Optimization</td><td>Planning</td><td>20/12/2026</td><td>Review</td><td>76%</td></tr>
+          <tr><td>OPS-104</td><td>Customer Retention Funnel Cohort Summary</td><td>Growth</td><td>22/12/2026</td><td>In Progress</td><td>68%</td></tr>
+          <tr><td>OPS-105</td><td>Monthly Executive Deck &amp; Variance Notes</td><td>PMO</td><td>28/12/2026</td><td>Pending</td><td>45%</td></tr>
+        </tbody>
+      </table>
+      <div class="boss-notes">
+        <strong>Action Items:</strong>
+        <ul>
+          <li>Verify Q4 variance table against regional summary sheet before Friday sync.</li>
+          <li>Consolidate partner feedback and finalize handoff checklist.</li>
+        </ul>
+      </div>
+    </div>
+    <button type="button" id="btnBossReturn" class="boss-return-dot" title="Nhấn phím X hoặc bấm vào đây để quay lại">•</button>
+  </div>
 
   <!-- Top Navigation -->
   <header class="topbar">
@@ -123,7 +152,8 @@
           <span id="watchEpSubtitle" class="watch-subtitle">Tập 1</span>
         </div>
         <div class="watch-topbar-right">
-          <button type="button" class="btn-ghost" id="btnTopPiP" title="Cửa sổ nổi Picture-in-Picture trên Chrome (Phím I)">🖼 PiP</button>
+          <button type="button" class="btn-ghost" id="btnTopPiP" title="Cửa sổ nổi PiP chuẩn trên Chrome (Phím I)">🖼 PiP</button>
+          <button type="button" class="btn-ghost hide-mobile" id="btnStealthPiP" title="Mở PiP siêu gọn Ẩn mình (Tự mờ, Đen trắng, Boss Key Esc)">🥷 PiP Ẩn mình</button>
           <button type="button" class="btn-ghost" id="btnLightsOff" title="Làm tối xung quanh rạp phim (Phím D)">💡 Tắt đèn</button>
           <button type="button" class="btn-ghost hide-mobile" id="btnCinemaMode" title="Mở rộng toàn chiều ngang">⛶ Rạp phim</button>
           <button type="button" class="btn-ghost" id="btnEditCurrentMovie">✎ Sửa phim</button>
@@ -285,7 +315,7 @@
             </div>
 
             <div class="shortcuts-hint hide-mobile">
-              Phím tắt PC: <code>←/→</code> ±30s · <code>[ / ]</code> Tốc độ · <code>Space</code> Play/Pause · <code>I</code> PiP · <code>S</code> Đẩy máy khác · <code>D</code> Tắt đèn · <code>F</code> Toàn màn hình · <code>P/N</code> Tập trước/sau
+              Phím tắt PC: <code>←/→</code> ±30s · <code>[ / ]</code> Tốc độ · <code>Space</code> Play/Pause · <code>I</code> PiP · <code>X</code> Boss Key (Ngụy trang bảng tính) · <code>S</code> Đẩy máy khác · <code>D</code> Tắt đèn · <code>F</code> Toàn màn hình
             </div>
           </div>
 

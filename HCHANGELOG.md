@@ -4,6 +4,19 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.5.0] - 2026-12-12
+
+### Added
+- Ra mắt **Chế độ PiP Ẩn Mình & Boss Key văn phòng (v2.5)** cho trình duyệt Chrome/Edge PC:
+  - **Nút `🥷 PiP Ẩn mình`:** Mở cửa sổ nổi Chrome Document PiP siêu gọn (`360 × 236`) với tiêu đề trung tính `Q4_Notes_Workspace`, tự bật sẵn **Auto-Fade khi rời chuột** (rê chuột ra ngoài video tự hạ độ mờ xuống 22% + đen trắng nhẹ, rê vào sáng rõ lại) và chế độ **Đen trắng (B&W)** ít gây chú ý từ xa.
+  - **Thanh công cụ Stealth siêu mảnh trong cửa sổ PiP** (tự mờ đi, rê chuột vào mới rõ):
+    - **`📊 Ẩn (Esc)` — Boss Key trong PiP:** Bấm `Esc` / `X` hoặc nút `📊` → 0.01 giây che phủ khung video thành bảng tính **`Q4_KPI_Monitor.xlsx`** + **tự động Pause & chốt mốc lên Google Sheets**; bấm lại để xem tiếp.
+    - **`👻 Độ mờ` (`100% → 65% → 35% → 18%`)**, **`👁 Tự mờ`**, **`◐ B&W`** (Đen trắng).
+  - **Global Boss Key trên tab chính (Phím `X`):** Bấm `X` bất cứ lúc nào trên tab chính → lập tức chuyển toàn màn hình thành bảng tính **`Q4_Operation_Checklist_2026.xlsx`** + đổi tiêu đề tab Chrome + tự động Pause & lưu mốc; bấm `X` lần nữa (hoặc chấm nhỏ góc dưới phải) để quay lại.
+  - **Developer**: Cập nhật [index.html](file:///d:/xem phim link FB/docs/index.html), [styles.css](file:///d:/xem phim link FB/docs/css/styles.css), [player.js](file:///d:/xem phim link FB/docs/js/player.js), [app.js](file:///d:/xem phim link FB/docs/js/app.js), và nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.5`.
+  - **PM**: Đáp ứng nhu cầu xem PiP kín đáo, linh hoạt trong môi trường làm việc văn phòng.
+  - **Người dùng cuối**: Mở PiP góc màn hình cực kín đáo với độ mờ, đen trắng, tự mờ khi rời chuột và phím tắt `Esc` / `X` ngụy trang thành bảng tính Excel ngay lập tức.
+
 ## [2.4.0] - 2026-12-12
 
 ### Added
