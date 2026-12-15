@@ -2692,20 +2692,9 @@
     });
   }
 
-  // [v2.2] Touch Gesture Controller for Mobile & Galaxy Z Fold
+  // [v2.2-v2.9.2] Touch Gesture Controller for Mobile & Galaxy Z Fold
   function initTouchGestures() {
-    let hudTimer = null;
     let burstTimer = null;
-
-    const showGestureHud = (icon, pct) => {
-      const hud = $('gestureHud');
-      $('gestureHudIcon').textContent = icon;
-      $('gestureHudFill').style.width = `${pct}%`;
-      $('gestureHudValue').textContent = `${pct}%`;
-      hud.classList.remove('hidden');
-      clearTimeout(hudTimer);
-      hudTimer = setTimeout(() => hud.classList.add('hidden'), 750);
-    };
 
     const showSeekBurst = (side, text) => {
       const badge = $('seekBurstBadge');
@@ -2716,63 +2705,9 @@
       burstTimer = setTimeout(() => badge.classList.add('hidden'), 650);
     };
 
-    const bindVerticalSwipe = (zoneEl, onDelta) => {
-      let startY = null;
-      let startVal = 100;
-
-      const onStart = (y) => {
-        if (state.touchLocked) return;
-        startY = y;
-        startVal = onDelta('init', 0);
-      };
-      const onMove = (y, evt) => {
-        if (startY === null || state.touchLocked) return;
-        const dy = startY - y; // swipe up = positive
-        if (Math.abs(dy) > 6 && evt.cancelable) evt.preventDefault();
-        const height = Math.max(160, zoneEl.clientHeight || 240);
-        const deltaPct = Math.round((dy / height) * 100);
-        onDelta('move', startVal + deltaPct);
-      };
-      const onEnd = () => {
-        startY = null;
-      };
-
-      zoneEl.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0 && e.pointerType === 'mouse') return;
-        zoneEl.setPointerCapture(e.pointerId);
-        onStart(e.clientY);
-      });
-      zoneEl.addEventListener('pointermove', (e) => onMove(e.clientY, e));
-      zoneEl.addEventListener('pointerup', onEnd);
-      zoneEl.addEventListener('pointercancel', onEnd);
-    };
-
-    // Left Edge: OLED Brightness Dimmer (25% - 100%)
-    bindVerticalSwipe($('gestureLeft'), (phase, val) => {
-      if (phase === 'init') return state.brightnessPct;
-      const clamped = Math.min(100, Math.max(25, val));
-      state.brightnessPct = clamped;
-      $('brightnessOverlay').style.opacity = String(((100 - clamped) / 100).toFixed(2));
-      showGestureHud(clamped <= 45 ? '🌙' : '☀', clamped);
-      return clamped;
-    });
-
-    // Right Edge: Volume Swipe (0% - 100%)
-    bindVerticalSwipe($('gestureRight'), (phase, val) => {
-      if (phase === 'init') {
-        const currentVol = player ? Math.round(player.getVolume() * 100) : state.volumePct;
-        state.volumePct = currentVol;
-        return currentVol;
-      }
-      const clamped = Math.min(100, Math.max(0, val));
-      state.volumePct = clamped;
-      if (player) player.setVolume(clamped / 100);
-      showGestureHud(clamped === 0 ? '🔇' : clamped < 50 ? '🔉' : '🔊', clamped);
-      return clamped;
-    });
-
     // Center Zone (HTML5 Native mode): Horizontal Swipe Scrub [v2.3], Hold 2.0x, Double-Tap ±10s, Single-Tap Play/Pause
     const centerEl = $('gestureCenter');
+    if (!centerEl) return;
     let holdTimer = null;
     let isHolding2x = false;
     let lastTapAt = 0;

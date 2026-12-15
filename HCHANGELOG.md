@@ -4,6 +4,16 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.9.2] - 2026-12-15
+
+### Changed
+- **Gỡ thao tác vuốt dọc 2 bên chỉnh độ sáng & âm lượng (v2.9.2):**
+  - Bỏ vùng vuốt dọc 2 cạnh (`#gestureLeft`, `#gestureRight`), lớp phủ làm tối `#brightnessOverlay` và HUD độ sáng/âm lượng khỏi [index.html](file:///d:/xem phim link FB/docs/index.html), [styles.css](file:///d:/xem phim link FB/docs/css/styles.css) và [app.js](file:///d:/xem phim link FB/docs/js/app.js).
+  - Mở rộng vùng chạm `#gestureCenter` ra toàn bề ngang (`left: 0; right: 0; touch-action: pan-y`) để vuốt dọc cuộn trang trên điện thoại tự nhiên hơn, đồng thời vẫn giữ nguyên **đè giữ `2.0x`**, **chạm đúp trái/phải `±10s`** và **vuốt ngang tua nhanh**; nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.9.2`.
+  - **Developer**: Xóa `bindVerticalSwipe` và chuyển `touch-action` sang `pan-y` để không cản cuộn dọc trên mobile/Fold.
+  - **PM**: Loại bỏ thao tác gây nhầm lẫn ít sử dụng, tăng độ mượt khi cuộn trang trên điện thoại.
+  - **Người dùng cuối**: Không còn bị vô tình làm tối màn hình hay đổi âm lượng khi vuốt 2 cạnh video, vẫn giữ nguyên đè giữ `2.0x` và chạm đúp tua `±10s`.
+
 ## [2.9.1] - 2026-12-15
 
 ### Changed

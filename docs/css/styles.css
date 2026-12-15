@@ -770,24 +770,14 @@ button, input, select, textarea {
   top: 0;
   bottom: 58px; /* Keep native video scrubber & play controls completely unobstructed */
   z-index: 8;
-  touch-action: none;
+  touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
 }
 
-.gesture-left {
-  left: 0;
-  width: 15%;
-}
-
-.gesture-right {
-  right: 0;
-  width: 15%;
-}
-
 .gesture-center {
-  left: 15%;
-  right: 15%;
+  left: 0;
+  right: 0;
 }
 
 .speed-hold-badge {
