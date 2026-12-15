@@ -4,6 +4,15 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.9.1] - 2026-12-15
+
+### Changed
+- **Tinh gọn thanh điều khiển xem phim (v2.9.1):**
+  - Gỡ bỏ 2 nút ít dùng **`▶ Đếm giờ`** (`#btnTimerToggle`) và **`☁ Đẩy máy khác`** (`#btnSyncNow`) khỏi thanh điều khiển trong [index.html](file:///d:/xem phim link FB/docs/index.html) giúp giao diện gọn gàng hơn (tiến độ vẫn tự đồng bộ khi Pause/15s và phím `Space` vẫn Play/Pause bình thường trong [app.js](file:///d:/xem phim link FB/docs/js/app.js)); nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.9.1`.
+  - **Developer**: Bảo vệ null-check cho các callback cũ để không phát sinh lỗi JS khi gỡ phần tử DOM.
+  - **PM**: Giảm nhiễu UI theo đúng thói quen sử dụng thực tế của người dùng.
+  - **Người dùng cuối**: Thanh điều khiển xem phim thoáng và gọn hơn, chỉ giữ lại các nút thực sự hay dùng.
+
 ## [2.9.0] - 2026-12-15
 
 ### Added

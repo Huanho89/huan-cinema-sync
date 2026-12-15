@@ -996,23 +996,24 @@
 
         if (mode === 'native') {
           text.textContent = `⚡ HTML5 Native${quality ? ' (' + quality + ')' : ''} • Hỗ trợ x2`;
-          timerBtn.classList.add('hidden');
+          if (timerBtn) timerBtn.classList.add('hidden');
         } else if (mode === 'sdk') {
           text.textContent = 'FB SDK Auto-Sync (Tự chốt khi Pause)';
-          timerBtn.classList.add('hidden');
+          if (timerBtn) timerBtn.classList.add('hidden');
         } else if (mode === 'timer') {
           text.textContent = 'Smart Timer (FB Mobile chặn đọc giây)';
-          timerBtn.classList.remove('hidden');
+          if (timerBtn) timerBtn.classList.remove('hidden');
         } else {
           text.textContent = 'Đang tìm luồng phát tối ưu...';
-          timerBtn.classList.remove('hidden');
+          if (timerBtn) timerBtn.classList.remove('hidden');
         }
       },
       onAutoTimerStarted: () => {
-        showToast('▶ Đã tự bật Đếm giờ theo video (tự lưu mỗi 15s)', 2600);
+        showToast('▶ Tự động đếm giờ theo video (tự lưu mỗi 15s)', 2600);
       },
       onTimerStateChange: (running) => {
         const btn = $('btnTimerToggle');
+        if (!btn) return;
         btn.classList.toggle('running', running);
         btn.textContent = running ? '⏸ Dừng đếm' : '▶ Đếm giờ';
       },
@@ -1084,7 +1085,7 @@
     if (startSec > 10) {
       const rewindNote = didRewind ? ' (đã lùi 5s bắt nhịp thoại)' : '';
       $('resumeBannerText').textContent =
-        `⏱ Tiếp tục từ ${formatTime(startSec)}${rewindNote} — Nếu video chưa tự tua, kéo thanh tua tới mốc này rồi bấm ▶ Đếm giờ.`;
+        `⏱ Tiếp tục từ ${formatTime(startSec)}${rewindNote} — Nếu video chưa tự tua, kéo thanh tua tới mốc này để xem tiếp.`;
       $('resumeBanner').classList.remove('hidden');
     } else {
       $('resumeBanner').classList.add('hidden');
@@ -2175,9 +2176,11 @@
     });
 
     // Hybrid Player Controls
-    $('btnTimerToggle').addEventListener('click', () => {
-      if (player) player.toggleSmartTimer();
-    });
+    if ($('btnTimerToggle')) {
+      $('btnTimerToggle').addEventListener('click', () => {
+        if (player) player.toggleSmartTimer();
+      });
+    }
     $('btnMinus60').addEventListener('click', () => {
       if (player) player.adjustTime(-60);
     });
@@ -2219,9 +2222,11 @@
         showToast(`✅ Đã chốt mốc ${formatTime(targetSec)}`);
       }
     });
-    $('btnSyncNow').addEventListener('click', () => {
-      openHandoffQrModal();
-    });
+    if ($('btnSyncNow')) {
+      $('btnSyncNow').addEventListener('click', () => {
+        openHandoffQrModal();
+      });
+    }
     $('btnSwitchIframe').addEventListener('click', () => {
       if (player) {
         player.switchToIframeFallback();
@@ -2640,16 +2645,13 @@
 
       if (e.code === 'Space') {
         e.preventDefault();
-        $('btnTimerToggle').click();
+        if (player) player.toggleSmartTimer();
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         $('btnMinus30').click();
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         $('btnPlus30').click();
-      } else if (e.key === 's' || e.key === 'S') {
-        e.preventDefault();
-        $('btnSyncNow').click();
       } else if (e.key === 'd' || e.key === 'D') {
         e.preventDefault();
         setLightsOff(!state.lightsOff);
