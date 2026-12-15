@@ -30,7 +30,8 @@ var SHEET_SCHEMAS = {
     'last_watched_at',
     'last_device_id',
     'last_device_name',
-    'recap_note'
+    'recap_note',
+    'part'
   ],
   Bookmarks: [
     'bookmark_id',
@@ -332,6 +333,7 @@ function appendEpisodesInternal(movieId, linksArray, isSingleMovie) {
     var resolved = resolveFacebookVideoUrl(rawUrl);
     var defaultTitle = isSingleMovie ? 'Full' : ('Tập ' + maxEpNum);
     var epTitle = (typeof item === 'object' && item.title) ? String(item.title).trim() : defaultTitle;
+    var epPart = (typeof item === 'object' && item.part !== undefined && item.part !== null) ? String(item.part).trim() : '';
 
     var epObj = {
       episode_id: generateId('ep'),
@@ -346,7 +348,8 @@ function appendEpisodesInternal(movieId, linksArray, isSingleMovie) {
       last_watched_at: '',
       last_device_id: '',
       last_device_name: '',
-      recap_note: ''
+      recap_note: '',
+      part: epPart
     };
 
     added.push(epObj);
@@ -407,6 +410,7 @@ function dbUpdateEpisode(payload) {
 
     if (payload.title !== undefined) ep.title = String(payload.title).trim();
     if (payload.episode_number !== undefined) ep.episode_number = parseNumber(payload.episode_number, ep.episode_number);
+    if (payload.part !== undefined) ep.part = String(payload.part || '').trim();
     if (payload.is_completed !== undefined) ep.is_completed = parseBoolean(payload.is_completed);
     if (payload.recap_note !== undefined) ep.recap_note = String(payload.recap_note).trim();
     if (payload.raw_url !== undefined && String(payload.raw_url).trim() !== String(ep.raw_url)) {
@@ -699,6 +703,7 @@ function dbImportBatch(payload) {
 
         var isSingleDefault = isNewMovie && g.type === 'single' && epList.length === 1;
         var epTitle = String(epItem.title || '').trim() || (isSingleDefault ? 'Full' : ('Tập ' + parsedNum));
+        var epPart = epItem.part !== undefined && epItem.part !== null ? String(epItem.part).trim() : '';
 
         var epObj = {
           episode_id: generateId('ep'),
@@ -713,7 +718,8 @@ function dbImportBatch(payload) {
           last_watched_at: '',
           last_device_id: '',
           last_device_name: '',
-          recap_note: ''
+          recap_note: '',
+          part: epPart
         };
 
         movieAddedEps.push(epObj);

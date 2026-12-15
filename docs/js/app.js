@@ -117,6 +117,37 @@
     if (status === 'offline') dot.classList.add('offline');
   }
 
+  function normalizePartLabel(raw) {
+    const t = String(raw || '').trim();
+    if (!t) return '';
+    if (/^\d+(?:\.\d+)?$/.test(t)) return `P${t}`;
+    const m = t.match(/^(?:p|phần|phan|part)\s*(\d+(?:\.\d+)?)$/i);
+    if (m && m[1]) return `P${m[1]}`;
+    return t;
+  }
+
+  function extractSmartPartNumber(partStr, titleStr) {
+    const p = String(partStr || '').trim();
+    if (p) {
+      const m = p.match(/(?:^|[^0-9])(\d+(?:\.\d+)?)/);
+      if (m && m[1]) return Number(m[1]);
+    }
+    const t = String(titleStr || '').trim();
+    const tm = t.match(/(?:\b(?:p|phần|phan|part)\s*(\d+(?:\.\d+)?))/i);
+    if (tm && tm[1]) return Number(tm[1]);
+    return 0;
+  }
+
+  function formatEpisodeDisplayTitle(ep) {
+    if (!ep) return '';
+    const base = ep.title || `Tập ${ep.episode_number}`;
+    const part = normalizePartLabel(ep.part);
+    if (part && !base.toLowerCase().includes(part.toLowerCase())) {
+      return `${base} • ${part}`;
+    }
+    return base;
+  }
+
   function extractSmartEpisodeNumber(title, fallbackNum) {
     const t = String(title || '').trim();
     // Match explicit episode labels first: "Tập 2", "Tap 12", "Ep 3", "Episode 4", "#5"
@@ -142,6 +173,11 @@
         if (numA !== numB) return numA - numB;
         const epNumDiff = (Number(a.episode_number) || 0) - (Number(b.episode_number) || 0);
         if (epNumDiff !== 0) return epNumDiff;
+        const partA = extractSmartPartNumber(a.part, a.title);
+        const partB = extractSmartPartNumber(b.part, b.title);
+        if (partA !== partB) return partA - partB;
+        const partStrDiff = String(a.part || '').localeCompare(String(b.part || ''), 'vi', { numeric: true });
+        if (partStrDiff !== 0) return partStrDiff;
         return String(a.title || '').localeCompare(String(b.title || ''), 'vi', { numeric: true });
       });
   }
@@ -191,25 +227,54 @@
       .sort((a, b) => (a.time_sec || 0) - (b.time_sec || 0));
   }
 
-  function parseBulkLinksText(rawText, startEpNum = 1, isSingle = false) {
+  function parseBulkLinksText(rawText, startEpNum = 1, isSingle = false, startPartRaw = '') {
     const start = Math.max(1, parseInt(startEpNum, 10) || 1);
+    const startPart = normalizePartLabel(startPartRaw);
+    const startPartNumMatch = startPart.match(/^P(\d+)$/i);
+    const startPartNum = startPartNumMatch ? parseInt(startPartNumMatch[1], 10) : 0;
+
     let offset = 0;
     return String(rawText || '')
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter(Boolean)
       .map((line) => {
-        const epNum = start + offset;
+        const lineIdx = offset;
         offset += 1;
+
         if (line.includes('|')) {
-          const idx = line.indexOf('|');
-          const title = line.substring(0, idx).trim();
-          const url = line.substring(idx + 1).trim();
-          const smartNum = extractSmartEpisodeNumber(title, epNum);
-          return url ? { episode_number: smartNum, title: title || `Tập ${epNum}`, raw_url: url } : null;
+          const segments = line.split('|').map((s) => s.trim());
+          if (segments.length >= 3) {
+            const title = segments[0];
+            const part = normalizePartLabel(segments[1]);
+            const url = segments.slice(2).join('|').trim();
+            const fallbackEp = start + lineIdx;
+            const smartNum = extractSmartEpisodeNumber(title, fallbackEp);
+            return url
+              ? { episode_number: smartNum, title: title || `Tập ${smartNum}`, part, raw_url: url }
+              : null;
+          }
+          const title = segments[0];
+          const url = segments[1] || '';
+          const fallbackEp = startPart ? start : start + lineIdx;
+          const smartNum = extractSmartEpisodeNumber(title, fallbackEp);
+          const inferredPart = startPart
+            ? (startPartNum > 0 ? `P${startPartNum + lineIdx}` : startPart)
+            : '';
+          return url
+            ? { episode_number: smartNum, title: title || `Tập ${smartNum}`, part: inferredPart, raw_url: url }
+            : null;
         }
-        const defaultTitle = isSingle && start === 1 && offset === 1 ? 'Full' : `Tập ${epNum}`;
-        return { episode_number: epNum, title: defaultTitle, raw_url: line };
+
+        if (startPart) {
+          const partLabel = startPartNum > 0 ? `P${startPartNum + lineIdx}` : startPart;
+          const baseTitle = isSingle && start === 1 ? 'Full' : `Tập ${start}`;
+          return { episode_number: start, title: baseTitle, part: partLabel, raw_url: line };
+        }
+
+        const epNum = start + lineIdx;
+        const defaultTitle = isSingle && start === 1 && lineIdx === 0 ? 'Full' : `Tập ${epNum}`;
+        return { episode_number: epNum, title: defaultTitle, part: '', raw_url: line };
       })
       .filter(Boolean);
   }
@@ -256,7 +321,7 @@
 
   function showHandoffAlert(movieId, serverEp) {
     if (!serverEp) return;
-    const epTitle = serverEp.title || `Tập ${serverEp.episode_number}`;
+    const epTitle = formatEpisodeDisplayTitle(serverEp);
     const devPrefix = serverEp.last_device_name ? `${serverEp.last_device_name} • ` : '';
     const relTime = serverEp.last_watched_at ? ` (${formatRelativeTime(serverEp.last_watched_at)})` : '';
     state.pendingHandoff = {
@@ -456,7 +521,7 @@
     const devLabel = curEp.last_device_name
       ? `Vừa xem trên ${curEp.last_device_name}${curEp.last_watched_at ? ' • ' + formatRelativeTime(curEp.last_watched_at) : ''}`
       : 'Đang xem gần nhất';
-    const epTitle = curEp.title || `Tập ${curEp.episode_number}`;
+    const epTitle = formatEpisodeDisplayTitle(curEp);
     const timeStr = durSec > 0
       ? `${epTitle} • ${formatTime(curSec)} / ${formatTime(durSec)} (${pct}%)`
       : `${epTitle} • Mốc ${formatTime(curSec)}`;
@@ -504,7 +569,7 @@
       return;
     }
     $('miniResumeTitle').textContent = mov.title;
-    $('miniResumeSub').textContent = `${ep.title || 'Tập ' + ep.episode_number} • ${formatTime(ep.current_time_sec)}`;
+    $('miniResumeSub').textContent = `${formatEpisodeDisplayTitle(ep)} • ${formatTime(ep.current_time_sec)}`;
     bar.classList.remove('hidden');
   }
 
@@ -557,7 +622,7 @@
       .map((movie) => {
         const curEp = getLastWatchedEpisodeForMovie(movie);
         const epLabel = curEp
-          ? `${curEp.title || 'Tập ' + curEp.episode_number} • ${formatTime(curEp.current_time_sec)}` +
+          ? `${formatEpisodeDisplayTitle(curEp)} • ${formatTime(curEp.current_time_sec)}` +
             (curEp.last_device_name ? ` • ${curEp.last_device_name}` : '')
           : 'Chưa có tập';
         const pct =
@@ -643,7 +708,7 @@
         const curEp = getLastWatchedEpisodeForMovie(movie);
         const hasSavedMilestone = Boolean(curEp && (curEp.current_time_sec > 0 || curEp.last_watched_at));
         const timeMeta = hasSavedMilestone
-          ? `${curEp.title || 'Tập ' + curEp.episode_number} • ${formatTime(curEp.current_time_sec)}${curEp.duration_sec > 0 ? ' / ' + formatTime(curEp.duration_sec) : ''}`
+          ? `${formatEpisodeDisplayTitle(curEp)} • ${formatTime(curEp.current_time_sec)}${curEp.duration_sec > 0 ? ' / ' + formatTime(curEp.duration_sec) : ''}`
           : STATUS_LABELS[movie.status] || 'Chưa xem';
 
         const seriesProgressHtml =
@@ -780,7 +845,7 @@
 
     player.pauseAndPush();
     const sec = player.currentSec || ep.current_time_sec || 0;
-    const epTitle = ep.title || `Tập ${ep.episode_number}`;
+    const epTitle = formatEpisodeDisplayTitle(ep);
     const baseUrl = window.location.origin + window.location.pathname;
     const handoffUrl = `${baseUrl}#watch/${encodeURIComponent(mov.movie_id)}/${encodeURIComponent(ep.episode_id)}?t=${sec}`;
     state.lastHandoffUrl = handoffUrl;
@@ -1004,7 +1069,7 @@
 
     const idx = eps.findIndex((e) => e.episode_id === ep.episode_id);
     const devSuffix = ep.last_device_name ? ` • ${ep.last_device_name}` : '';
-    $('watchEpSubtitle').textContent = `${ep.title || 'Tập ' + ep.episode_number} • Mốc: ${formatTime(startSec)}${devSuffix}`;
+    $('watchEpSubtitle').textContent = `${formatEpisodeDisplayTitle(ep)} • Mốc: ${formatTime(startSec)}${devSuffix}`;
     $('manualTimeInput').value = formatTime(startSec);
     $('btnOpenFbExternal').href = ep.raw_url || ep.canonical_url || '#';
 
@@ -1102,15 +1167,18 @@
         : eps
             .map((ep) => {
               const isActive = ep.episode_id === state.activeEpisodeId;
+              const partBadge = ep.part
+                ? `<span class="ep-part-badge">${escapeHtml(normalizePartLabel(ep.part))}</span>`
+                : '';
               return `
                 <div class="ep-item ${isActive ? 'active' : ''}" data-select-ep="${escapeHtml(ep.episode_id)}">
                   <div class="ep-item-left">
-                    <div class="ep-item-title">${escapeHtml(ep.title || 'Tập ' + ep.episode_number)}</div>
+                    <div class="ep-item-title">${escapeHtml(ep.title || 'Tập ' + ep.episode_number)}${partBadge}</div>
                     <div class="ep-item-sub">${ep.current_time_sec > 0 ? 'Đã xem: ' + formatTime(ep.current_time_sec) : 'Chưa xem'}</div>
                   </div>
                   <div class="ep-item-actions">
                     ${ep.is_completed ? '<span class="ep-status-done" title="Đã xem xong">✓</span>' : ''}
-                    <button type="button" class="btn-tiny-edit" data-edit-ep="${escapeHtml(ep.episode_id)}" title="Sửa số tập / tên / link">✎</button>
+                    <button type="button" class="btn-tiny-edit" data-edit-ep="${escapeHtml(ep.episode_id)}" title="Sửa số tập / phần / tên / link">✎</button>
                     <button type="button" class="btn-tiny-del" data-del-ep="${escapeHtml(ep.episode_id)}" title="Xóa tập này">✕</button>
                   </div>
                 </div>
@@ -1153,6 +1221,7 @@
     $('fFavorite').checked = movie ? Boolean(movie.is_favorite) : false;
     $('fLinks').value = '';
     $('fStartEp').value = '1';
+    if ($('fStartPart')) $('fStartPart').value = '';
 
     $('fLinksGroup').classList.toggle('hidden', isEdit);
     $('btnDeleteMovie').classList.toggle('hidden', !isEdit);
@@ -1173,8 +1242,9 @@
     const movieId = $('fMovieId').value.trim();
     const isNew = !movieId;
     const startEp = parseInt($('fStartEp').value, 10) || 1;
+    const startPart = $('fStartPart') ? $('fStartPart').value.trim() : '';
     const isSingle = $('fType').value === 'single';
-    const links = isNew ? parseBulkLinksText($('fLinks').value, startEp, isSingle) : [];
+    const links = isNew ? parseBulkLinksText($('fLinks').value, startEp, isSingle, startPart) : [];
 
     if (isNew && links.length === 0) {
       showToast('Vui lòng dán ít nhất 1 link Facebook.');
@@ -1262,7 +1332,8 @@
     e.preventDefault();
     if (!state.activeMovieId) return;
     const startEp = parseInt($('fBulkStartEp').value, 10) || 1;
-    const links = parseBulkLinksText($('fBulkLinks').value, startEp, false);
+    const startPart = $('fBulkStartPart') ? $('fBulkStartPart').value.trim() : '';
+    const links = parseBulkLinksText($('fBulkLinks').value, startEp, false, startPart);
     if (links.length === 0) {
       showToast('Vui lòng dán ít nhất 1 link tập phim.');
       return;
@@ -1279,6 +1350,7 @@
       API.saveCache(state);
 
       $('fBulkLinks').value = '';
+      if ($('fBulkStartPart')) $('fBulkStartPart').value = '';
       $('modalEpisodes').classList.add('hidden');
       showToast(`Đã thêm ${added.length} tập phim!`);
 
@@ -1300,6 +1372,7 @@
     if (!ep) return;
     $('eEpId').value = ep.episode_id;
     $('eEpNumber').value = ep.episode_number || 1;
+    if ($('eEpPart')) $('eEpPart').value = ep.part || '';
     $('eEpTitle').value = ep.title || `Tập ${ep.episode_number || 1}`;
     $('eEpUrl').value = ep.raw_url || ep.canonical_url || '';
     $('eEpDone').checked = Boolean(ep.is_completed);
@@ -1321,6 +1394,7 @@
     const payload = {
       episode_id: epId,
       episode_number: parseInt($('eEpNumber').value, 10) || 1,
+      part: $('eEpPart') ? normalizePartLabel($('eEpPart').value) : '',
       title: $('eEpTitle').value.trim(),
       raw_url: $('eEpUrl').value.trim(),
       is_completed: $('eEpDone').checked
@@ -1341,7 +1415,7 @@
         if (updated && updated.raw_url !== prevUrl) {
           loadActiveEpisode();
         } else if (updated) {
-          $('watchEpSubtitle').textContent = `${updated.title} • Mốc đã lưu: ${formatTime(updated.current_time_sec)}`;
+          $('watchEpSubtitle').textContent = `${formatEpisodeDisplayTitle(updated)} • Mốc đã lưu: ${formatTime(updated.current_time_sec)}`;
           $('btnToggleEpDone').classList.toggle('active-done', Boolean(updated.is_completed));
           $('btnToggleEpDone').textContent = updated.is_completed ? '✓ Đã xem xong' : '✓ Đánh dấu xong';
         }
@@ -1398,22 +1472,31 @@
       {
         'Tên phim': 'Vô Linh Chứng Đạo',
         'Tập': 'Tập 1',
+        'Phần': '',
         'Link Facebook': 'https://www.facebook.com/watch/?v=1234567890'
       },
       {
         'Tên phim': 'Vô Linh Chứng Đạo',
         'Tập': 'Tập 2',
+        'Phần': 'P1',
         'Link Facebook': 'https://fb.watch/abcdef123/'
+      },
+      {
+        'Tên phim': 'Vô Linh Chứng Đạo',
+        'Tập': 'Tập 2',
+        'Phần': 'P2',
+        'Link Facebook': 'https://fb.watch/abcdef456/'
       },
       {
         'Tên phim': 'Phim Lẻ Ví Dụ',
         'Tập': 'Full',
+        'Phần': '',
         'Link Facebook': 'https://www.facebook.com/reel/987654321'
       }
     ];
 
     const ws = window.XLSX.utils.json_to_sheet(sampleRows);
-    ws['!cols'] = [{ wch: 28 }, { wch: 12 }, { wch: 52 }];
+    ws['!cols'] = [{ wch: 28 }, { wch: 12 }, { wch: 10 }, { wch: 52 }];
     const wb = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(wb, ws, 'DanhSachPhim');
     window.XLSX.writeFile(wb, 'HuanCinema_MauNhapPhim.xlsx');
@@ -1463,7 +1546,8 @@
           }
           lastTitle = title;
 
-          const epRaw = findRowField(normRow, ['tap', 'sotap', 'episode', 'ep', 'tentap', 'phan']);
+          const epRaw = findRowField(normRow, ['tap', 'sotap', 'episode', 'ep', 'tentap']);
+          const partRaw = findRowField(normRow, ['phan', 'part', 'p', 'sophan']);
           const typeRaw = findRowField(normRow, ['loai', 'loaiphim', 'type']);
           const tags = findRowField(normRow, ['theloai', 'tags', 'tag', 'category', 'danhmuc']);
           const poster = findRowField(normRow, ['anhbia', 'poster', 'posterurl', 'thumbnail', 'anh', 'image']);
@@ -1493,6 +1577,7 @@
           const fallbackNum = grp.episodes.length + 1;
           let epNum = 0;
           let epTitle = '';
+          const epPart = normalizePartLabel(partRaw);
           if (epRaw) {
             if (/^\d+$/.test(epRaw)) {
               epNum = Number(epRaw);
@@ -1501,6 +1586,9 @@
               epNum = extractSmartEpisodeNumber(epRaw, fallbackNum);
               epTitle = epRaw;
             }
+          } else if (epPart) {
+            epNum = 1;
+            epTitle = 'Full';
           } else {
             epNum = fallbackNum;
             epTitle = '';
@@ -1509,12 +1597,14 @@
           grp.episodes.push({
             episode_number: epNum,
             title: epTitle,
+            part: epPart,
             raw_url: rawUrl
           });
 
           previewFlat.push({
             movieTitle: title,
             epLabel: epTitle || `Tập ${epNum}`,
+            partLabel: epPart,
             rawUrl,
             tags
           });
@@ -1539,13 +1629,14 @@
               <tr>
                 <td>${escapeHtml(r.movieTitle)}</td>
                 <td>${escapeHtml(r.epLabel)}</td>
+                <td>${escapeHtml(r.partLabel || '—')}</td>
                 <td title="${escapeHtml(r.rawUrl)}">${escapeHtml(r.rawUrl)}</td>
               </tr>
             `
             )
             .join('') +
           (previewFlat.length > 30
-            ? `<tr><td colspan="3" style="text-align:center;color:var(--text-muted);">... và ${previewFlat.length - 30} tập nữa ...</td></tr>`
+            ? `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);">... và ${previewFlat.length - 30} tập nữa ...</td></tr>`
             : '');
 
         $('importPreviewSection').classList.remove('hidden');
@@ -1987,7 +2078,7 @@
       rememberSelectedEpisode(state.activeMovieId, state.activeEpisodeId);
       if (opts.popupManaged) {
         const devSuffix = nextEp.last_device_name ? ` • ${nextEp.last_device_name}` : '';
-        $('watchEpSubtitle').textContent = `${nextEp.title || 'Tập ' + nextEp.episode_number} • Mốc: ${formatTime(nextEp.current_time_sec || 0)}${devSuffix}`;
+        $('watchEpSubtitle').textContent = `${formatEpisodeDisplayTitle(nextEp)} • Mốc: ${formatTime(nextEp.current_time_sec || 0)}${devSuffix}`;
         $('btnPrevEp').disabled = targetIdx <= 0;
         $('btnNextEp').disabled = targetIdx >= eps.length - 1;
         updateWatchHash();
@@ -2000,7 +2091,7 @@
       return {
         ok: true,
         episode: nextEp,
-        label: nextEp.title || `Tập ${nextEp.episode_number}`
+        label: formatEpisodeDisplayTitle(nextEp)
       };
     };
 
@@ -2009,7 +2100,7 @@
       const mov = state.movies.find((m) => m.movie_id === state.activeMovieId);
       const ep = state.episodes.find((e) => e.episode_id === state.activeEpisodeId);
       const titleText = mov
-        ? `${mov.title}${ep ? ' • ' + (ep.title || 'Tập ' + ep.episode_number) : ''}`
+        ? `${mov.title}${ep ? ' • ' + formatEpisodeDisplayTitle(ep) : ''}`
         : 'Huan Cinema Sync';
       const res = await player.requestPiP({
         title: titleText,
@@ -2415,6 +2506,7 @@
       const eps = getEpisodesForMovie(state.activeMovieId);
       const maxNum = eps.reduce((max, e) => Math.max(max, e.episode_number || 0), 0);
       $('fBulkStartEp').value = String(maxNum + 1);
+      if ($('fBulkStartPart')) $('fBulkStartPart').value = '';
       $('fBulkLinks').value = '';
       $('modalEpisodes').classList.remove('hidden');
       $('fBulkLinks').focus();

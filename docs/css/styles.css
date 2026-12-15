@@ -1291,10 +1291,33 @@ button, input, select, textarea {
   color: var(--accent-amber);
 }
 .start-ep-wrap input {
-  width: 66px !important;
+  width: 62px !important;
   padding: 4px 8px !important;
   font-family: var(--font-mono);
   text-align: center;
+}
+.start-ep-wrap input.input-part {
+  width: 74px !important;
+}
+
+.form-row-ep-edit {
+  display: grid;
+  grid-template-columns: 82px 86px 1fr;
+  gap: 10px;
+}
+
+.ep-part-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-amber-soft);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: var(--accent-amber);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
 }
 
 .series-progress-mini {

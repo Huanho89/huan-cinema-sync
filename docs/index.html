@@ -361,12 +361,14 @@
           <div class="label-with-input">
             <label for="fLinks" id="fLinksLabel">Link Facebook *</label>
             <div class="start-ep-wrap" id="fStartEpWrap">
-              <label for="fStartEp">Bắt đầu từ tập:</label>
+              <label for="fStartEp">Tập:</label>
               <input type="number" id="fStartEp" min="1" value="1">
+              <label for="fStartPart">Phần:</label>
+              <input type="text" id="fStartPart" class="input-part" placeholder="P1, P2..." maxlength="20">
             </div>
           </div>
-          <textarea id="fLinks" rows="4" placeholder="Dán link Facebook công khai (fb.watch, /watch/?v=, /reel/, /share/v/)...&#10;Với phim bộ: dán mỗi tập 1 dòng, hoặc ghi: Tập 2 | https://fb.watch/..."></textarea>
-          <small class="form-hint">Mẹo: Nhập số tập bắt đầu ở góc phải nếu bạn thêm từ Tập 2, Tập 5... trở đi.</small>
+          <textarea id="fLinks" rows="4" placeholder="Dán link Facebook công khai (fb.watch, /watch/?v=, /reel/, /share/v/)...&#10;Nhiều phần 1 tập: nhập Tập + Phần (VD: P1) rồi dán mỗi phần 1 dòng → tự tăng P1, P2, P3!&#10;Hoặc dùng cú pháp: Tập 2 | P1 | https://fb.watch/..."></textarea>
+          <small class="form-hint">Mẹo: Nhập <b>Phần</b> (VD: <code>P1</code>) nếu tập phim chia nhiều phần — dán 3 link sẽ tự tạo <code>P1, P2, P3</code> cùng 1 tập! Bỏ trống nếu không chia phần.</small>
         </div>
 
         <div class="form-row">
@@ -412,14 +414,16 @@
       <form id="formEpisodes" class="modal-body">
         <div class="form-group">
           <div class="label-with-input">
-            <label for="fBulkLinks">Danh sách link Facebook (mỗi dòng 1 tập)</label>
+            <label for="fBulkLinks">Danh sách link Facebook (mỗi dòng 1 tập/phần)</label>
             <div class="start-ep-wrap">
-              <label for="fBulkStartEp">Bắt đầu từ tập:</label>
+              <label for="fBulkStartEp">Tập:</label>
               <input type="number" id="fBulkStartEp" min="1" value="1">
+              <label for="fBulkStartPart">Phần:</label>
+              <input type="text" id="fBulkStartPart" class="input-part" placeholder="P1, P2..." maxlength="20">
             </div>
           </div>
-          <textarea id="fBulkLinks" rows="6" required placeholder="https://fb.watch/...&#10;https://www.facebook.com/watch/?v=...&#10;Hoặc: Tập 5 - Bản đẹp | https://fb.watch/..."></textarea>
-          <small class="form-hint">Mẹo: Đổi "Bắt đầu từ tập" hoặc dùng cú pháp <code>Tên tập | Link</code> để tùy biến tên tập.</small>
+          <textarea id="fBulkLinks" rows="6" required placeholder="https://fb.watch/...&#10;https://www.facebook.com/watch/?v=...&#10;Hoặc: Tập 5 | P1 | https://fb.watch/..."></textarea>
+          <small class="form-hint">Mẹo: Nhập <b>Phần</b> (VD: <code>P1</code>) + dán nhiều link để tự tăng <code>P1, P2, P3</code> cho cùng 1 tập, hoặc ghi <code>Tập 5 | P2 | Link</code>.</small>
         </div>
         <div class="modal-footer">
           <div class="modal-footer-right">
@@ -440,10 +444,14 @@
       </div>
       <form id="formEditEpisode" class="modal-body">
         <input type="hidden" id="eEpId">
-        <div class="form-row">
+        <div class="form-row form-row-ep-edit">
           <div class="form-group">
             <label for="eEpNumber">Số tập *</label>
             <input type="number" id="eEpNumber" min="1" required>
+          </div>
+          <div class="form-group">
+            <label for="eEpPart">Phần</label>
+            <input type="text" id="eEpPart" placeholder="P1, P2..." maxlength="20">
           </div>
           <div class="form-group">
             <label for="eEpTitle">Tên hiển thị *</label>
@@ -486,7 +494,7 @@
           <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" class="hidden">
           <div class="dropzone-icon">📊</div>
           <strong id="dropzoneTitle">Bấm chọn file Excel hoặc kéo thả vào đây</strong>
-          <small class="form-hint">Chỉ cần 3 cột: <code>Tên phim</code>, <code>Tập</code>, <code>Link Facebook</code> (các trường khác hệ thống tự đồng bộ)</small>
+          <small class="form-hint">Cần 3 cột: <code>Tên phim</code>, <code>Tập</code>, <code>Link Facebook</code> + cột tùy chọn <code>Phần</code> (P1, P2, P3...)</small>
         </label>
 
         <div class="import-options">
@@ -506,6 +514,7 @@
                 <tr>
                   <th>Tên phim</th>
                   <th>Tập</th>
+                  <th>Phần</th>
                   <th>Link Facebook</th>
                 </tr>
               </thead>

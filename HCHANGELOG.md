@@ -4,6 +4,18 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.9.0] - 2026-12-15
+
+### Added
+- **Bổ sung trường dữ liệu `Phần` (`P1, P2, P3...`) cho tập phim (v2.9):**
+  - **Cơ sở dữ liệu Google Sheets (`gas/Database.js`):** Thêm cột `part` vào bảng `Episodes` với cơ chế tự động migrate schema không mất dữ liệu cũ; hỗ trợ đọc/ghi `part` đầy đủ khi tạo phim mới, thêm tập hàng loạt, sửa tập và nhập Excel/CSV.
+  - **Giao diện Thêm phim mới & Thêm tập hàng loạt ([index.html](file:///d:/xem phim link FB/docs/index.html), [app.js](file:///d:/xem phim link FB/docs/js/app.js)):** Bổ sung ô **`Phần`** (`VD: P1, P2...`) ngay cạnh ô `Tập`. Khi nhập `Tập` + `Phần` (VD: `Tập: 2`, `Phần: P1`) và dán nhiều link (mỗi dòng 1 phần), hệ thống tự động giữ nguyên `Tập 2` và tự tăng **`P1`, `P2`, `P3...`**; hỗ trợ cả cú pháp nâng cao `Tập 2 | P1 | Link`.
+  - **Chỉnh sửa tập phim & Nhập Excel/CSV:** Thêm ô `Phần` trong modal Sửa tập phim; hỗ trợ cột tùy chọn `Phần` khi nhập từ Excel/CSV (kèm cập nhật file mẫu `.xlsx` và bảng xem trước 4 cột).
+  - **Sắp xếp & hiển thị thông minh ([app.js](file:///d:/xem phim link FB/docs/js/app.js), [styles.css](file:///d:/xem phim link FB/docs/css/styles.css)):** Tự sắp xếp chuẩn theo thứ tự `(Số tập → Số phần)` (`Tập 1` → `Tập 2 • P1` → `Tập 2 • P2` → `Tập 3`), gắn nhãn pill **`P1`** màu hổ phách nổi bật trên danh sách tập và hiển thị đồng nhất trên Hero, Đang xem, Tiêu đề xem phim, QR Handoff và Cửa sổ Ẩn mình; nâng [sw.js](file:///d:/xem phim link FB/docs/sw.js) lên `v2.9`.
+  - **Developer**: Tách các hàm chuẩn hóa `normalizePartLabel()`, `extractSmartPartNumber()` và `formatEpisodeDisplayTitle()`, đồng bộ Backend GAS (in-place deployment `@8`) và Frontend PWA.
+  - **PM**: Đáp ứng nhu cầu thực tế các tập phim dài trên Facebook thường bị cắt thành nhiều phần `P1, P2, P3`, giữ mạch xem & Auto-Next liền mạch giữa các phần.
+  - **Người dùng cuối**: Khi thêm phim/tập chia nhiều phần, chỉ cần điền `Phần: P1` rồi dán các link — tự động gán `P1, P2, P3`, tự sắp xếp đúng thứ tự và tự chuyển sang phần tiếp theo khi xem hết.
+
 ## [2.8.0] - 2026-12-12
 
 ### Added
