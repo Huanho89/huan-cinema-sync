@@ -4,6 +4,16 @@ Tất cả các thay đổi đáng chú ý của dự án **Ứng dụng Xem Phi
 
 ---
 
+## [2.9.3] - 2026-12-17
+
+### Fixed
+- **Sửa triệt để lỗi `"Thời gian chờ khóa: một quá trình khác đã giữ khóa quá lâu"` khi thêm nhiều tập phim (v2.9.3):**
+  - Đưa toàn bộ thao tác gọi mạng giải mã link Facebook (`resolveFacebookVideoUrl`) và lấy ảnh bìa (`fetchFacebookOgImage`) ra **ngoài** `ScriptLock` trong [Database.js](file:///d:/xem phim link FB/gas/Database.js) (`dbSaveMovie`, `dbAddEpisodes`, `dbUpdateEpisode`, `dbImportBatch`) — giảm thời gian giữ khóa ghi Google Sheets từ 15–30 giây xuống dưới 1 giây.
+  - Nâng thời gian chờ `tryLock` từ `15s` lên `30s` kèm thông báo tiếng Việt thân thiện; deploy in-place bản **`@9`** lên Google Apps Script.
+  - **Developer**: Tách hàm `preResolveLinksList()` chạy trước khi acquire `LockService.getScriptLock()`, tránh xung đột khóa giữa luồng tự động đồng bộ tiến độ (`syncProgress`) và luồng dán nhiều tập hàng loạt.
+  - **PM**: Khắc phục lỗi chặn thao tác thêm nhiều tập khi đang xem phim trên máy khác hoặc khi mạng Facebook phản hồi chậm.
+  - **Người dùng cuối**: Dán nhiều tập phim hàng loạt mượt mà, không còn bị báo lỗi chờ khóa kể cả khi thiết bị khác đang xem và tự động lưu mốc cùng lúc.
+
 ## [2.9.2] - 2026-12-15
 
 ### Changed

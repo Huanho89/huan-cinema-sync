@@ -132,15 +132,48 @@ function initDatabase() {
 
 /**
  * Runs a write operation inside a ScriptLock to prevent race conditions.
+ * Keep all slow network calls (UrlFetchApp) OUTSIDE this lock so writes finish in < 1s.
  */
 function withWriteLock(callback) {
   var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var acquired = lock.tryLock(30000);
+  if (!acquired) {
+    throw new Error('Hệ thống đang bận đồng bộ từ thiết bị khác. Vui lòng thử lại sau vài giây.');
+  }
   try {
     return callback();
   } finally {
-    lock.releaseLock();
+    try {
+      lock.releaseLock();
+    } catch (e) {
+      // Ignore release errors
+    }
   }
+}
+
+/**
+ * Pre-resolves Facebook URLs outside of ScriptLock so slow HTTP redirects never block Sheets writes.
+ */
+function preResolveLinksList(linksArray) {
+  if (!Array.isArray(linksArray) || linksArray.length === 0) return [];
+  return linksArray.map(function(item) {
+    var rawUrl = typeof item === 'string' ? item.trim() : String((item && item.raw_url) || '').trim();
+    if (!rawUrl) return null;
+    var resolved = resolveFacebookVideoUrl(rawUrl);
+    if (typeof item === 'object' && item !== null) {
+      return {
+        raw_url: rawUrl,
+        canonical_url: resolved.canonicalUrl || rawUrl,
+        title: item.title,
+        episode_number: item.episode_number,
+        part: item.part
+      };
+    }
+    return {
+      raw_url: rawUrl,
+      canonical_url: resolved.canonicalUrl || rawUrl
+    };
+  }).filter(Boolean);
 }
 
 function getSheetOrInit(name) {
@@ -246,9 +279,18 @@ function dbGetBootstrap() {
  * also creates Episode 1 automatically.
  */
 function dbSaveMovie(payload) {
+  var isNew = !payload.movie_id;
+  // Pre-resolve links & auto-poster OUTSIDE ScriptLock to prevent lock timeouts
+  var preResolvedLinks = (isNew && payload.initial_links && payload.initial_links.length > 0)
+    ? preResolveLinksList(payload.initial_links)
+    : [];
+  var preFetchedPoster = '';
+  if (isNew && !String(payload.poster_url || '').trim() && preResolvedLinks.length > 0) {
+    preFetchedPoster = fetchFacebookOgImage(preResolvedLinks[0].canonical_url || preResolvedLinks[0].raw_url);
+  }
+
   return withWriteLock(function() {
     var sheet = getSheetOrInit('Movies');
-    var isNew = !payload.movie_id;
     var movieId = isNew ? generateId('mov') : String(payload.movie_id);
     var now = nowIso();
     var rowIndex = isNew ? -1 : findRowIndexById(sheet, movieId);
@@ -276,6 +318,10 @@ function dbSaveMovie(payload) {
       notes: payload.notes !== undefined ? String(payload.notes).trim() : (existing ? String(existing.notes || '') : '')
     };
 
+    if (isNew && !movie.poster_url && preFetchedPoster) {
+      movie.poster_url = preFetchedPoster;
+    }
+
     var rowData = objectToRow('Movies', movie);
     if (rowIndex > 0) {
       sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
@@ -285,17 +331,10 @@ function dbSaveMovie(payload) {
 
     var createdEpisodes = [];
     // If initial links were passed on creation (single link or bulk lines)
-    if (isNew && payload.initial_links && payload.initial_links.length > 0) {
-      createdEpisodes = appendEpisodesInternal(movieId, payload.initial_links, movie.type === 'single');
+    if (isNew && preResolvedLinks.length > 0) {
+      createdEpisodes = appendEpisodesInternal(movieId, preResolvedLinks, movie.type === 'single');
       if (createdEpisodes.length > 0) {
         movie.current_episode_id = createdEpisodes[0].episode_id;
-        // Auto-fetch og:image thumbnail from the first Facebook video if no poster URL was provided
-        if (!movie.poster_url) {
-          var autoPoster = fetchFacebookOgImage(createdEpisodes[0].canonical_url || createdEpisodes[0].raw_url);
-          if (autoPoster) {
-            movie.poster_url = autoPoster;
-          }
-        }
         var newRowIndex = findRowIndexById(sheet, movieId);
         if (newRowIndex > 0) {
           sheet.getRange(newRowIndex, 1, 1, SHEET_SCHEMAS.Movies.length).setValues([objectToRow('Movies', movie)]);
@@ -330,7 +369,9 @@ function appendEpisodesInternal(movieId, linksArray, isSingleMovie) {
     if (!rawUrl) continue;
 
     maxEpNum += 1;
-    var resolved = resolveFacebookVideoUrl(rawUrl);
+    var canonicalUrl = (typeof item === 'object' && item.canonical_url)
+      ? String(item.canonical_url).trim()
+      : canonicalizeFacebookUrl(rawUrl);
     var defaultTitle = isSingleMovie ? 'Full' : ('Tập ' + maxEpNum);
     var epTitle = (typeof item === 'object' && item.title) ? String(item.title).trim() : defaultTitle;
     var epPart = (typeof item === 'object' && item.part !== undefined && item.part !== null) ? String(item.part).trim() : '';
@@ -341,7 +382,7 @@ function appendEpisodesInternal(movieId, linksArray, isSingleMovie) {
       episode_number: (typeof item === 'object' && item.episode_number) ? parseNumber(item.episode_number, maxEpNum) : maxEpNum,
       title: epTitle,
       raw_url: rawUrl,
-      canonical_url: resolved.canonicalUrl,
+      canonical_url: canonicalUrl || rawUrl,
       current_time_sec: 0,
       duration_sec: 0,
       is_completed: false,
@@ -368,12 +409,18 @@ function appendEpisodesInternal(movieId, linksArray, isSingleMovie) {
  * Adds one or multiple episodes (Bulk Add) to an existing movie.
  */
 function dbAddEpisodes(movieId, linksArray) {
+  if (!movieId) throw new Error('Thiếu movie_id');
+  if (!Array.isArray(linksArray) || linksArray.length === 0) {
+    throw new Error('Danh sách link tập phim trống');
+  }
+  // Pre-resolve redirects OUTSIDE ScriptLock so bulk adding never times out
+  var preResolved = preResolveLinksList(linksArray);
+  if (preResolved.length === 0) {
+    throw new Error('Danh sách link tập phim trống');
+  }
+
   return withWriteLock(function() {
-    if (!movieId) throw new Error('Thiếu movie_id');
-    if (!Array.isArray(linksArray) || linksArray.length === 0) {
-      throw new Error('Danh sách link tập phim trống');
-    }
-    var added = appendEpisodesInternal(String(movieId), linksArray, false);
+    var added = appendEpisodesInternal(String(movieId), preResolved, false);
 
     // If movie has no current_episode_id yet, point to the first newly added episode
     if (added.length > 0) {
@@ -396,6 +443,11 @@ function dbAddEpisodes(movieId, linksArray) {
  * Updates episode metadata (title, episode_number, raw_url, is_completed).
  */
 function dbUpdateEpisode(payload) {
+  var preResolvedCanonical = null;
+  if (payload.raw_url !== undefined && String(payload.raw_url).trim()) {
+    preResolvedCanonical = resolveFacebookVideoUrl(String(payload.raw_url).trim()).canonicalUrl;
+  }
+
   return withWriteLock(function() {
     var epSheet = getSheetOrInit('Episodes');
     var epId = String(payload.episode_id || '');
@@ -415,7 +467,7 @@ function dbUpdateEpisode(payload) {
     if (payload.recap_note !== undefined) ep.recap_note = String(payload.recap_note).trim();
     if (payload.raw_url !== undefined && String(payload.raw_url).trim() !== String(ep.raw_url)) {
       ep.raw_url = String(payload.raw_url).trim();
-      ep.canonical_url = resolveFacebookVideoUrl(ep.raw_url).canonicalUrl;
+      ep.canonical_url = preResolvedCanonical || canonicalizeFacebookUrl(ep.raw_url);
     }
 
     epSheet.getRange(rowIndex, 1, 1, SHEET_SCHEMAS.Episodes.length).setValues([objectToRow('Episodes', ep)]);
@@ -614,15 +666,54 @@ function dbAddBookmark(payload) {
  * - Uses bulk setValues() for fast writes inside LockService.
  */
 function dbImportBatch(payload) {
-  return withWriteLock(function() {
-    var groups = Array.isArray(payload.movies) ? payload.movies : [];
-    if (groups.length === 0) {
-      throw new Error('Không có dữ liệu phim hợp lệ để nhập.');
+  var groups = Array.isArray(payload.movies) ? payload.movies : [];
+  if (groups.length === 0) {
+    throw new Error('Không có dữ liệu phim hợp lệ để nhập.');
+  }
+
+  var shouldResolveRedirects = payload.resolve_redirects !== false;
+  var shouldFetchPosters = Boolean(payload.fetch_posters);
+  var MAX_POSTER_FETCHES = 12; // Guard against GAS execution timeout
+  var posterFetchCount = 0;
+
+  // Pre-resolve URLs and posters OUTSIDE ScriptLock so batch imports never starve other requests
+  var preparedGroups = groups.map(function(g) {
+    var epList = Array.isArray(g.episodes) ? g.episodes : [];
+    var preparedEps = [];
+    for (var j = 0; j < epList.length; j++) {
+      var epItem = epList[j];
+      var rawUrl = String((epItem && epItem.raw_url) || '').trim();
+      if (!rawUrl) continue;
+      if (!/^https?:\/\//i.test(rawUrl)) rawUrl = 'https://' + rawUrl;
+      var canonicalUrl = shouldResolveRedirects
+        ? resolveFacebookVideoUrl(rawUrl).canonicalUrl
+        : canonicalizeFacebookUrl(rawUrl);
+      preparedEps.push({
+        raw_url: rawUrl,
+        canonical_url: canonicalUrl || rawUrl,
+        episode_number: epItem.episode_number,
+        title: epItem.title,
+        part: epItem.part
+      });
     }
+    var prePoster = String(g.poster_url || '').trim();
+    if (!prePoster && shouldFetchPosters && posterFetchCount < MAX_POSTER_FETCHES && preparedEps.length > 0) {
+      prePoster = fetchFacebookOgImage(preparedEps[0].canonical_url || preparedEps[0].raw_url);
+      posterFetchCount += 1;
+    }
+    return {
+      title: g.title,
+      type: g.type,
+      tags: g.tags,
+      status: g.status,
+      is_favorite: g.is_favorite,
+      notes: g.notes,
+      poster_url: prePoster,
+      episodes: preparedEps
+    };
+  });
 
-    var shouldResolveRedirects = payload.resolve_redirects !== false;
-    var shouldFetchPosters = Boolean(payload.fetch_posters);
-
+  return withWriteLock(function() {
     var movSheet = getSheetOrInit('Movies');
     var epSheet = getSheetOrInit('Episodes');
 
@@ -657,11 +748,9 @@ function dbImportBatch(payload) {
     var mergedMoviesCount = 0;
     var addedEpisodesCount = 0;
     var skippedDuplicatesCount = 0;
-    var posterFetchCount = 0;
-    var MAX_POSTER_FETCHES = 12; // Guard against GAS execution timeout
 
-    for (var i = 0; i < groups.length; i++) {
-      var g = groups[i];
+    for (var i = 0; i < preparedGroups.length; i++) {
+      var g = preparedGroups[i];
       var title = String(g.title || '').trim();
       var epList = Array.isArray(g.episodes) ? g.episodes : [];
       if (!title || epList.length === 0) continue;
@@ -677,13 +766,8 @@ function dbImportBatch(payload) {
       var movieAddedEps = [];
       for (var j = 0; j < epList.length; j++) {
         var epItem = epList[j];
-        var rawUrl = String(epItem.raw_url || '').trim();
-        if (!rawUrl) continue;
-        if (!/^https?:\/\//i.test(rawUrl)) rawUrl = 'https://' + rawUrl;
-
-        var canonicalUrl = shouldResolveRedirects
-          ? resolveFacebookVideoUrl(rawUrl).canonicalUrl
-          : canonicalizeFacebookUrl(rawUrl);
+        var rawUrl = epItem.raw_url;
+        var canonicalUrl = epItem.canonical_url;
 
         if (epUrlSetByMovie[movieId][rawUrl] || (canonicalUrl && epUrlSetByMovie[movieId][canonicalUrl])) {
           skippedDuplicatesCount += 1;
@@ -729,10 +813,6 @@ function dbImportBatch(payload) {
 
       if (isNewMovie && movieAddedEps.length > 0) {
         var posterUrl = String(g.poster_url || '').trim();
-        if (!posterUrl && shouldFetchPosters && posterFetchCount < MAX_POSTER_FETCHES) {
-          posterUrl = fetchFacebookOgImage(movieAddedEps[0].canonical_url || movieAddedEps[0].raw_url);
-          posterFetchCount += 1;
-        }
 
         var looksLikeSeries =
           movieAddedEps.length > 1 ||
